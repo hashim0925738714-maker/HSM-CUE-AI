@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -63,6 +66,84 @@ class _HomeScreenState extends State<HomeScreen> {
     _Task('جهّز ملخص اليوم', 'ملخص قصير للمهام والرسائل', false),
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    _restoreLocalData();
+  }
+
+  Future<void> _restoreLocalData() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedMessages = prefs.getStringList('hsm_cue_messages');
+    final savedTasks = prefs.getStringList('hsm_cue_tasks');
+    if (!mounted) return;
+    setState(() {
+      if (savedMessages != null && savedMessages.isNotEmpty) {
+        _messages..clear()..addAll(savedMessages);
+      }
+      if (savedTasks != null) {
+        _tasks
+          ..clear()
+          ..addAll(savedTasks.map((item) {
+            final data = jsonDecode(item) as Map<String, dynamic>;
+            return _Task(
+              data['title'] as String? ?? '',
+              data['description'] as String? ?? '',
+              data['done'] as bool? ?? false,
+            );
+          }));
+      }
+    });
+  }
+
+  Future<void> _saveLocalData() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('hsm_cue_messages', _messages);
+    await prefs.setStringList(
+      'hsm_cue_tasks',
+      _tasks.map((task) => jsonEncode({
+        'title': task.title,
+        'description': task.description,
+        'done': task.done,
+      })).toList(),
+    );
+  }
+
+  void _addTask() {
+    final titleController = TextEditingController();
+    final descriptionController = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('مهمة جديدة'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: titleController, decoration: const InputDecoration(labelText: 'عنوان المهمة')),
+            const SizedBox(height: 10),
+            TextField(controller: descriptionController, decoration: const InputDecoration(labelText: 'وصف مختصر')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              final title = titleController.text.trim();
+              if (title.isEmpty) return;
+              setState(() => _tasks.add(_Task(title, descriptionController.text.trim(), false)));
+              _saveLocalData();
+              Navigator.pop(dialogContext);
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    ).then((_) {
+      titleController.dispose();
+      descriptionController.dispose();
+    });
+  }
+
   void _sendMessage() {
     final value = _controller.text.trim();
     if (value.isEmpty) return;
@@ -70,6 +151,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _messages.add(value);
       _messages.add('وصل طلبك. في هذه النسخة الأولية أستطيع تنظيم المحادثة والمهام محلياً. اربط خدمة الذكاء الاصطناعي من إعدادات الخادم لتفعيل الإجابات الذكية.');
       _controller.clear();
+      _saveLocalData();
     });
   }
 
@@ -241,7 +323,10 @@ class _HomeScreenState extends State<HomeScreen> {
             child: CheckboxListTile(
               value: task.done,
               activeColor: const Color(0xFFD6B36A),
-              onChanged: (value) => setState(() => task.done = value ?? false),
+              onChanged: (value) {
+                setState(() => task.done = value ?? false);
+                _saveLocalData();
+              },
               title: Text(task.title, style: TextStyle(decoration: task.done ? TextDecoration.lineThrough : null)),
               subtitle: Text(task.description, style: const TextStyle(color: Colors.white60)),
               controlAffinity: ListTileControlAffinity.leading,
@@ -249,7 +334,7 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         }),
         OutlinedButton.icon(
-          onPressed: () => _showInfo('إضافة مهمة', 'سيتم إضافة نموذج إنشاء المهام والحفظ الدائم في المرحلة التالية.'),
+          onPressed: _addTask,
           icon: const Icon(Icons.add),
           label: const Text('إضافة مهمة'),
         ),
