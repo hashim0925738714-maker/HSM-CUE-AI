@@ -1,0 +1,356 @@
+import 'package:flutter/material.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const HsmCueApp());
+}
+
+class HsmCueApp extends StatelessWidget {
+  const HsmCueApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const background = Color(0xFF08111D);
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'HSM CUE AI',
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: background,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFFD6B36A),
+          brightness: Brightness.dark,
+          surface: const Color(0xFF111D2B),
+        ),
+        fontFamily: 'Roboto',
+        appBarTheme: const AppBarTheme(
+          backgroundColor: background,
+          foregroundColor: Colors.white,
+          elevation: 0,
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: const Color(0xFF142235),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(18),
+            borderSide: BorderSide.none,
+          ),
+        ),
+      ),
+      home: const HomeScreen(),
+    );
+  }
+}
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int _tab = 0;
+  final _controller = TextEditingController();
+  final List<String> _messages = [
+    'مرحباً! أنا HSM CUE AI، مساعدك الشخصي. كيف أقدر أساعدك اليوم؟',
+  ];
+
+  final List<_Task> _tasks = [
+    _Task('راجع البريد الإلكتروني', 'افتح صندوق الوارد وراجع الرسائل المهمة', false),
+    _Task('رتّب مهام اليوم', 'حدد أولوياتك وخطوات التنفيذ', true),
+    _Task('جهّز ملخص اليوم', 'ملخص قصير للمهام والرسائل', false),
+  ];
+
+  void _sendMessage() {
+    final value = _controller.text.trim();
+    if (value.isEmpty) return;
+    setState(() {
+      _messages.add(value);
+      _messages.add('وصل طلبك. في هذه النسخة الأولية أستطيع تنظيم المحادثة والمهام محلياً. اربط خدمة الذكاء الاصطناعي من إعدادات الخادم لتفعيل الإجابات الذكية.');
+      _controller.clear();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      _assistantPage(),
+      _tasksPage(),
+      _toolsPage(),
+      _profilePage(),
+    ];
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD6B36A).withValues(alpha: .15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.auto_awesome, color: Color(0xFFD6B36A)),
+              ),
+              const SizedBox(width: 10),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('HSM CUE AI', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                  Text('مساعدك الشخصي الذكي', style: TextStyle(fontSize: 11, color: Colors.white60)),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'الإشعارات',
+              onPressed: () => _showInfo('الإشعارات', 'سيتم تفعيل التذكيرات والإشعارات في مرحلة الخدمات.'),
+              icon: const Icon(Icons.notifications_none),
+            ),
+          ],
+        ),
+        body: SafeArea(child: pages[_tab]),
+        bottomNavigationBar: NavigationBar(
+          backgroundColor: const Color(0xFF101B29),
+          indicatorColor: const Color(0xFFD6B36A).withValues(alpha: .18),
+          selectedIndex: _tab,
+          onDestinationSelected: (value) => setState(() => _tab = value),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat), label: 'المساعد'),
+            NavigationDestination(icon: Icon(Icons.check_circle_outline), selectedIcon: Icon(Icons.check_circle), label: 'المهام'),
+            NavigationDestination(icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view), label: 'الأدوات'),
+            NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _assistantPage() {
+    return Column(
+      children: [
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF172B40), Color(0xFF111D2B)],
+            ),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0xFFD6B36A).withValues(alpha: .25)),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.bolt, color: Color(0xFFD6B36A), size: 28),
+              SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('مساحة العمل الذكية', style: TextStyle(fontWeight: FontWeight.bold)),
+                    SizedBox(height: 3),
+                    Text('اكتب أمراً أو اختر إحدى المهام السريعة', style: TextStyle(color: Colors.white60, fontSize: 12)),
+                  ],
+                ),
+              ),
+              _StatusPill(),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: _messages.length,
+            itemBuilder: (context, index) {
+              final isUser = index.isOdd;
+              return Align(
+                alignment: isUser ? Alignment.centerLeft : Alignment.centerRight,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 310),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(13),
+                  decoration: BoxDecoration(
+                    color: isUser ? const Color(0xFF263A50) : const Color(0xFF142235),
+                    borderRadius: BorderRadius.circular(17),
+                    border: Border.all(color: Colors.white.withValues(alpha: .05)),
+                  ),
+                  child: Text(_messages[index], style: const TextStyle(height: 1.5)),
+                ),
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+          child: Row(
+            children: [
+              IconButton.filledTonal(
+                onPressed: () => _showInfo('الصوت', 'سيتم ربط تحويل الكلام إلى نص والنطق الصوتي في المرحلة التالية.'),
+                icon: const Icon(Icons.mic_none),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _controller,
+                  minLines: 1,
+                  maxLines: 4,
+                  onSubmitted: (_) => _sendMessage(),
+                  decoration: const InputDecoration(
+                    hintText: 'اكتب أمرك هنا...',
+                    contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filled(
+                style: IconButton.styleFrom(backgroundColor: const Color(0xFFD6B36A), foregroundColor: const Color(0xFF101820)),
+                onPressed: _sendMessage,
+                icon: const Icon(Icons.arrow_upward),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _tasksPage() {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('مهامك', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        const Text('نظّم يومك وتابع إنجازك', style: TextStyle(color: Colors.white60)),
+        const SizedBox(height: 18),
+        ..._tasks.asMap().entries.map((entry) {
+          final task = entry.value;
+          return Card(
+            color: const Color(0xFF142235),
+            margin: const EdgeInsets.only(bottom: 10),
+            child: CheckboxListTile(
+              value: task.done,
+              activeColor: const Color(0xFFD6B36A),
+              onChanged: (value) => setState(() => task.done = value ?? false),
+              title: Text(task.title, style: TextStyle(decoration: task.done ? TextDecoration.lineThrough : null)),
+              subtitle: Text(task.description, style: const TextStyle(color: Colors.white60)),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+          );
+        }),
+        OutlinedButton.icon(
+          onPressed: () => _showInfo('إضافة مهمة', 'سيتم إضافة نموذج إنشاء المهام والحفظ الدائم في المرحلة التالية.'),
+          icon: const Icon(Icons.add),
+          label: const Text('إضافة مهمة'),
+        ),
+      ],
+    );
+  }
+
+  Widget _toolsPage() {
+    final tools = [
+      (Icons.email_outlined, 'البريد الإلكتروني', 'ربط Gmail وإدارة الرسائل'),
+      (Icons.phone_in_talk_outlined, 'المكالمات', 'فتح الاتصال وسجل المكالمات المسموح'),
+      (Icons.calendar_month_outlined, 'المواعيد', 'تنظيم الأحداث والتذكيرات'),
+      (Icons.mic_none, 'المساعد الصوتي', 'التحدث والاستماع'),
+      (Icons.search, 'البحث الذكي', 'جمع المعلومات وتلخيصها'),
+      (Icons.account_tree_outlined, 'الأتمتة', 'سير عمل بموافقتك'),
+    ];
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('مركز الأدوات', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 14),
+        ...tools.map((tool) => Card(
+          color: const Color(0xFF142235),
+          child: ListTile(
+            leading: Icon(tool.$1, color: const Color(0xFFD6B36A)),
+            title: Text(tool.$2),
+            subtitle: Text(tool.$3, style: const TextStyle(color: Colors.white60)),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => _showInfo(tool.$2, 'هذه الوحدة ضمن خارطة التنفيذ، وسيتم تفعيلها بعد إعداد الاتصال والصلاحيات المطلوبة.'),
+          ),
+        )),
+      ],
+    );
+  }
+
+  Widget _profilePage() {
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        const CircleAvatar(
+          radius: 38,
+          backgroundColor: Color(0xFF263A50),
+          child: Icon(Icons.person, size: 40, color: Color(0xFFD6B36A)),
+        ),
+        const SizedBox(height: 12),
+        const Center(child: Text('حساب HSM', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+        const Center(child: Text('الإعدادات والخصوصية', style: TextStyle(color: Colors.white60))),
+        const SizedBox(height: 22),
+        _settingTile(Icons.language, 'اللغة', 'العربية'),
+        _settingTile(Icons.palette_outlined, 'المظهر', 'داكن'),
+        _settingTile(Icons.security, 'الأمان والصلاحيات', 'إدارة الموافقات'),
+        _settingTile(Icons.storage_outlined, 'الذاكرة والبيانات', 'التحكم في بياناتك'),
+        _settingTile(Icons.info_outline, 'حول التطبيق', 'HSM CUE AI — إصدار تجريبي 0.1.0'),
+      ],
+    );
+  }
+
+  Widget _settingTile(IconData icon, String title, String subtitle) {
+    return Card(
+      color: const Color(0xFF142235),
+      child: ListTile(
+        leading: Icon(icon, color: const Color(0xFFD6B36A)),
+        title: Text(title),
+        subtitle: Text(subtitle, style: const TextStyle(color: Colors.white60)),
+        trailing: const Icon(Icons.chevron_left),
+        onTap: () => _showInfo(title, subtitle),
+      ),
+    );
+  }
+
+  void _showInfo(String title, String message) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسناً'))],
+      ),
+    );
+  }
+}
+
+class _Task {
+  _Task(this.title, this.description, this.done);
+  final String title;
+  final String description;
+  bool done;
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xFFD6B36A).withValues(alpha: .13),
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: const Text('تجريبي', style: TextStyle(color: Color(0xFFD6B36A), fontSize: 10)),
+    );
+  }
+}
