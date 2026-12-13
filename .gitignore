@@ -1,0 +1,38 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.flutter-version
+coverage/
+
+# Android
+.gradle/
+**/local.properties
+**/key.properties
+**/*.jks
+**/*.keystore
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+**/firebase_options.dart
+**/google-services.json
+**/GoogleService-Info.plist
+service-account*.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# IDE
+.idea/
+.vscode/
+.DS_Store
