@@ -250,6 +250,20 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
+        SizedBox(
+          height: 112,
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            scrollDirection: Axis.horizontal,
+            children: const [
+              _IdentityCard(icon: Icons.phone_in_talk_outlined, title: 'Phone', subtitle: 'هوية الاتصال'),
+              _IdentityCard(icon: Icons.account_balance_wallet_outlined, title: 'Wallet', subtitle: 'هوية المدفوعات'),
+              _IdentityCard(icon: Icons.computer_outlined, title: 'Computer', subtitle: 'مساحة العمل'),
+              _IdentityCard(icon: Icons.mail_outline, title: 'Mail', subtitle: 'هوية البريد'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
         Expanded(
           child: ListView.builder(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -344,8 +358,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _toolsPage() {
     final tools = [
-      (Icons.email_outlined, 'البريد الإلكتروني', 'ربط Gmail وإدارة الرسائل'),
-      (Icons.phone_in_talk_outlined, 'المكالمات', 'فتح الاتصال وسجل المكالمات المسموح'),
+      (Icons.phone_in_talk_outlined, 'Phone — الهاتف', 'هوية مستقلة للاتصال والرسائل بعد ربط مزود مدعوم'),
+      (Icons.account_balance_wallet_outlined, 'Wallet — المحفظة', 'إدارة مدفوعات بصلاحيات وموافقات واضحة'),
+      (Icons.computer_outlined, 'Computer — الكمبيوتر', 'مساحة عمل لتنفيذ المهام والأدوات'),
+      (Icons.mail_outline, 'Mail — البريد', 'إدارة البريد بعد ربط حسابك ومنح الإذن'),
       (Icons.calendar_month_outlined, 'المواعيد', 'تنظيم الأحداث والتذكيرات'),
       (Icons.mic_none, 'المساعد الصوتي', 'التحدث والاستماع'),
       (Icons.search, 'البحث الذكي', 'جمع المعلومات وتلخيصها'),
@@ -412,6 +428,42 @@ class _HomeScreenState extends State<HomeScreen> {
         title: Text(title),
         content: Text(message),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسناً'))],
+      ),
+    );
+  }
+}
+
+class _IdentityCard extends StatelessWidget {
+  const _IdentityCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 142,
+      margin: const EdgeInsets.only(left: 9),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF142235),
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(color: const Color(0xFFD6B36A).withValues(alpha: .20)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: const Color(0xFFD6B36A), size: 22),
+          const SizedBox(height: 7),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+          Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 10)),
+        ],
       ),
     );
   }
