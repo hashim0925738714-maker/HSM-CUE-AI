@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 const String _apiBaseUrl = String.fromEnvironment('HSM_API_BASE_URL', defaultValue: '');
 
@@ -447,7 +448,18 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.all(16),
       children: [
         const Text('مركز الأدوات', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
+        Card(
+          color: const Color(0xFF172B40),
+          child: ListTile(
+            leading: const Icon(Icons.hub_outlined, color: Color(0xFFD6B36A), size: 30),
+            title: const Text('مكتبة مواقع الذكاء الاصطناعي', style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('استكشف أدوات المحادثة والصور والفيديو والبرمجة', style: TextStyle(color: Colors.white60)),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const _AiDirectoryScreen())),
+          ),
+        ),
+        const SizedBox(height: 10),
         ...tools.map((tool) => Card(
           color: const Color(0xFF142235),
           child: ListTile(
@@ -615,6 +627,151 @@ class _HomeScreenState extends State<HomeScreen> {
         title: Text(title),
         content: Text(message),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسناً'))],
+      ),
+    );
+  }
+}
+
+class _AiService {
+  const _AiService(this.name, this.category, this.description, this.url);
+  final String name;
+  final String category;
+  final String description;
+  final String url;
+}
+
+class _AiDirectoryScreen extends StatefulWidget {
+  const _AiDirectoryScreen();
+
+  @override
+  State<_AiDirectoryScreen> createState() => _AiDirectoryScreenState();
+}
+
+class _AiDirectoryScreenState extends State<_AiDirectoryScreen> {
+  final _searchController = TextEditingController();
+  String _category = 'الكل';
+
+  static const _categories = ['الكل', 'محادثة وبحث', 'صور وتصميم', 'فيديو وصوت', 'برمجة', 'إنتاجية'];
+  static const _services = <_AiService>[
+    _AiService('ChatGPT', 'محادثة وبحث', 'مساعد للمحادثة والكتابة والتحليل', 'https://chatgpt.com'),
+    _AiService('Claude', 'محادثة وبحث', 'مساعد للكتابة والتحليل والبرمجة', 'https://claude.ai'),
+    _AiService('Gemini', 'محادثة وبحث', 'مساعد ذكاء اصطناعي من Google', 'https://gemini.google.com'),
+    _AiService('Perplexity', 'محادثة وبحث', 'بحث وإجابات مع مصادر', 'https://www.perplexity.ai'),
+    _AiService('Microsoft Copilot', 'محادثة وبحث', 'مساعد للبحث والإنتاجية', 'https://copilot.microsoft.com'),
+    _AiService('Midjourney', 'صور وتصميم', 'إنشاء الصور بالذكاء الاصطناعي', 'https://www.midjourney.com'),
+    _AiService('Leonardo AI', 'صور وتصميم', 'إنشاء الصور والأصول الإبداعية', 'https://leonardo.ai'),
+    _AiService('Ideogram', 'صور وتصميم', 'تصميم الصور والنصوص البصرية', 'https://ideogram.ai'),
+    _AiService('Canva', 'صور وتصميم', 'تصميمات وأدوات ذكاء اصطناعي', 'https://www.canva.com'),
+    _AiService('Runway', 'فيديو وصوت', 'إنشاء وتحرير الفيديو بالذكاء الاصطناعي', 'https://runwayml.com'),
+    _AiService('Kling AI', 'فيديو وصوت', 'إنشاء الفيديو من النص والصور', 'https://klingai.com'),
+    _AiService('Pika', 'فيديو وصوت', 'إنشاء وتحرير مقاطع الفيديو', 'https://pika.art'),
+    _AiService('ElevenLabs', 'فيديو وصوت', 'توليد الأصوات وتحويل النص إلى كلام', 'https://elevenlabs.io'),
+    _AiService('Suno', 'فيديو وصوت', 'إنشاء الموسيقى والأغاني', 'https://suno.com'),
+    _AiService('GitHub Copilot', 'برمجة', 'مساعد برمجي داخل بيئة التطوير', 'https://github.com/features/copilot'),
+    _AiService('Cursor', 'برمجة', 'محرر برمجي بمساعدة الذكاء الاصطناعي', 'https://cursor.com'),
+    _AiService('Replit', 'برمجة', 'برمجة وبناء تطبيقات عبر المتصفح', 'https://replit.com'),
+    _AiService('Lovable', 'برمجة', 'بناء تطبيقات ومواقع بمساعدة AI', 'https://lovable.dev'),
+    _AiService('Notion AI', 'إنتاجية', 'تنظيم الملاحظات والعمل والكتابة', 'https://www.notion.com/product/ai'),
+    _AiService('Zapier', 'إنتاجية', 'ربط التطبيقات وأتمتة سير العمل', 'https://zapier.com'),
+    _AiService('n8n', 'إنتاجية', 'أتمتة مرنة وربط الخدمات', 'https://n8n.io'),
+  ];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openService(_AiService service) async {
+    final uri = Uri.parse(service.url);
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح الموقع. تحقق من اتصال الإنترنت.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = _searchController.text.trim().toLowerCase();
+    final filtered = _services.where((service) {
+      final matchesCategory = _category == 'الكل' || service.category == _category;
+      final matchesSearch = query.isEmpty ||
+          service.name.toLowerCase().contains(query) ||
+          service.description.toLowerCase().contains(query);
+      return matchesCategory && matchesSearch;
+    }).toList();
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('مكتبة الذكاء الاصطناعي')),
+        body: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'ابحث عن موقع أو خدمة...',
+                ),
+              ),
+            ),
+            SizedBox(
+              height: 46,
+              child: ListView(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                scrollDirection: Axis.horizontal,
+                children: _categories.map((category) => Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ChoiceChip(
+                    label: Text(category),
+                    selected: _category == category,
+                    onSelected: (_) => setState(() => _category = category),
+                  ),
+                )).toList(),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Text(
+                'هذه روابط لمواقع خارجية. فتح الموقع لا يعني أن حسابك مرتبط أو أن التكامل البرمجي متاح.',
+                style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.5),
+              ),
+            ),
+            Expanded(
+              child: filtered.isEmpty
+                  ? const Center(child: Text('ما لقينا خدمة مطابقة للبحث.'))
+                  : ListView.builder(
+                      padding: const EdgeInsets.all(12),
+                      itemCount: filtered.length,
+                      itemBuilder: (context, index) {
+                        final service = filtered[index];
+                        return Card(
+                          color: const Color(0xFF142235),
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: const Color(0xFFD6B36A).withValues(alpha: .14),
+                              child: const Icon(Icons.auto_awesome, color: Color(0xFFD6B36A)),
+                            ),
+                            title: Text(service.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle: Text(
+                              '${service.category} • ${service.description}\nموقع خارجي — ليس تكاملاً مباشراً',
+                              style: const TextStyle(color: Colors.white60, height: 1.5, fontSize: 11),
+                            ),
+                            isThreeLine: true,
+                            trailing: const Icon(Icons.open_in_new, size: 18),
+                            onTap: () => _openService(service),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
