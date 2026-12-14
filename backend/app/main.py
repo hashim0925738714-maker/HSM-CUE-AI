@@ -1,3 +1,4 @@
+import json
 import os
 from typing import Literal
 
@@ -6,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 PROVIDER_URL = os.getenv("HSM_AI_BASE_URL", "").strip().rstrip("/")
 PROVIDER_KEY = os.getenv("HSM_AI_API_KEY", "").strip()
 PROVIDER_MODEL = os.getenv("HSM_AI_MODEL", "").strip()
@@ -15,6 +16,46 @@ ALLOWED_ORIGINS = [
     for item in os.getenv("HSM_CORS_ORIGINS", "").split(",")
     if item.strip()
 ]
+
+
+def load_providers() -> dict[str, dict[str, str]]:
+    """Load provider credentials only from server environment variables."""
+    raw = os.getenv("HSM_AI_PROVIDERS", "").strip()
+    configured: dict[str, dict[str, str]] = {}
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if not isinstance(parsed, dict):
+                raise ValueError("HSM_AI_PROVIDERS must be a JSON object")
+            for provider_id, item in parsed.items():
+                if not isinstance(provider_id, str) or not provider_id.replace("-", "").replace("_", "").isalnum():
+                    continue
+                if not isinstance(item, dict):
+                    continue
+                base_url = str(item.get("base_url", "")).strip().rstrip("/")
+                api_key = str(item.get("api_key", "")).strip()
+                model = str(item.get("model", "")).strip()
+                label = str(item.get("label", provider_id)).strip()[:60]
+                if base_url.startswith("https://") and api_key and model:
+                    configured[provider_id] = {
+                        "base_url": base_url,
+                        "api_key": api_key,
+                        "model": model,
+                        "label": label or provider_id,
+                    }
+        except (json.JSONDecodeError, ValueError):
+            # Invalid provider configuration is ignored; no secret is returned.
+            configured = {}
+
+    if not configured and PROVIDER_URL.startswith("https://") and PROVIDER_KEY and PROVIDER_MODEL:
+        configured["default"] = {
+            "base_url": PROVIDER_URL,
+            "api_key": PROVIDER_KEY,
+            "model": PROVIDER_MODEL,
+            "label": "المزود الافتراضي",
+        }
+    return configured
+
 
 app = FastAPI(
     title="HSM CUE AI API",
@@ -34,39 +75,55 @@ app.add_middleware(
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     language: Literal["ar", "en"] = "ar"
+    provider_id: str | None = Field(default=None, min_length=1, max_length=80)
 
 
 class ChatResponse(BaseModel):
     reply: str
     mode: str
+    provider_id: str
 
 
 @app.get("/health")
 async def health():
+    providers = load_providers()
     return {
         "status": "ok",
         "service": "hsm-cue-ai-api",
         "version": APP_VERSION,
-        "ai_configured": bool(PROVIDER_URL and PROVIDER_KEY and PROVIDER_MODEL),
+        "ai_configured": bool(providers),
+        "provider_count": len(providers),
+    }
+
+
+@app.get("/v1/providers")
+async def list_providers():
+    """Return public provider labels and model names, never credentials or base URLs."""
+    providers = load_providers()
+    return {
+        "providers": [
+            {"id": provider_id, "label": item["label"], "model": item["model"]}
+            for provider_id, item in sorted(providers.items())
+        ]
     }
 
 
 @app.post("/v1/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
-    if not (PROVIDER_URL and PROVIDER_KEY and PROVIDER_MODEL):
+    providers = load_providers()
+    if not providers:
         raise HTTPException(
             status_code=503,
-            detail="AI provider is not configured. Set HSM_AI_BASE_URL, HSM_AI_API_KEY and HSM_AI_MODEL on the server.",
+            detail="No AI provider is configured on the server.",
         )
 
-    if not PROVIDER_URL.startswith("https://"):
-        raise HTTPException(
-            status_code=503,
-            detail="The AI provider URL must use HTTPS.",
-        )
+    provider_id = request.provider_id or next(iter(sorted(providers)))
+    provider = providers.get(provider_id)
+    if provider is None:
+        raise HTTPException(status_code=400, detail="Unknown or unavailable AI provider.")
 
     payload = {
-        "model": PROVIDER_MODEL,
+        "model": provider["model"],
         "messages": [
             {
                 "role": "system",
@@ -85,9 +142,9 @@ async def chat(request: ChatRequest):
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(45.0)) as client:
             response = await client.post(
-                f"{PROVIDER_URL}/chat/completions",
+                f'{provider["base_url"]}/chat/completions',
                 headers={
-                    "Authorization": f"Bearer {PROVIDER_KEY}",
+                    "Authorization": f'Bearer {provider["api_key"]}',
                     "Content-Type": "application/json",
                 },
                 json=payload,
@@ -97,11 +154,14 @@ async def chat(request: ChatRequest):
         reply = data["choices"][0]["message"]["content"]
         if not isinstance(reply, str) or not reply.strip():
             raise ValueError("Empty provider response")
-        return ChatResponse(reply=reply.strip(), mode="live")
+        return ChatResponse(
+            reply=reply.strip(),
+            mode="live",
+            provider_id=provider_id,
+        )
     except httpx.TimeoutException:
         raise HTTPException(status_code=504, detail="AI provider timed out. Please try again.")
     except httpx.HTTPStatusError as exc:
-        # Do not expose provider response bodies or credentials to the client.
         status = exc.response.status_code
         if status == 429:
             raise HTTPException(status_code=503, detail="AI provider is busy or rate-limited.")
