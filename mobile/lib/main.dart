@@ -55,6 +55,11 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
+  final List<_Agent> _agents = [
+    _Agent('المساعد الشخصي', 'تنظيم المهام والإجابة عن الأسئلة', true, true),
+    _Agent('مدير البريد', 'فرز الرسائل وصياغة الردود', false, true),
+    _Agent('منسق المواعيد', 'تنظيم جدولك والتذكيرات', false, true),
+  ];
   final _controller = TextEditingController();
   final List<String> _messages = [
     'مرحباً! أنا HSM CUE AI، مساعدك الشخصي. كيف أقدر أساعدك اليوم؟',
@@ -76,10 +81,24 @@ class _HomeScreenState extends State<HomeScreen> {
     final prefs = await SharedPreferences.getInstance();
     final savedMessages = prefs.getStringList('hsm_cue_messages');
     final savedTasks = prefs.getStringList('hsm_cue_tasks');
+    final savedAgents = prefs.getStringList('hsm_cue_agents');
     if (!mounted) return;
     setState(() {
       if (savedMessages != null && savedMessages.isNotEmpty) {
         _messages..clear()..addAll(savedMessages);
+      }
+      if (savedAgents != null) {
+        _agents
+          ..clear()
+          ..addAll(savedAgents.map((item) {
+            final data = jsonDecode(item) as Map<String, dynamic>;
+            return _Agent(
+              data['name'] as String? ?? 'وكيل جديد',
+              data['goal'] as String? ?? '',
+              data['enabled'] as bool? ?? false,
+              data['approvalRequired'] as bool? ?? true,
+            );
+          }));
       }
       if (savedTasks != null) {
         _tasks
@@ -99,6 +118,15 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _saveLocalData() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList('hsm_cue_messages', _messages);
+    await prefs.setStringList(
+      'hsm_cue_agents',
+      _agents.map((agent) => jsonEncode({
+        'name': agent.name,
+        'goal': agent.goal,
+        'enabled': agent.enabled,
+        'approvalRequired': agent.approvalRequired,
+      })).toList(),
+    );
     await prefs.setStringList(
       'hsm_cue_tasks',
       _tasks.map((task) => jsonEncode({
@@ -167,6 +195,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _assistantPage(),
       _tasksPage(),
       _toolsPage(),
+      _agentsPage(),
       _profilePage(),
     ];
     return Directionality(
@@ -212,6 +241,7 @@ class _HomeScreenState extends State<HomeScreen> {
             NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat), label: 'المساعد'),
             NavigationDestination(icon: Icon(Icons.check_circle_outline), selectedIcon: Icon(Icons.check_circle), label: 'المهام'),
             NavigationDestination(icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view), label: 'الأدوات'),
+            NavigationDestination(icon: Icon(Icons.smart_toy_outlined), selectedIcon: Icon(Icons.smart_toy), label: 'الوكلاء'),
             NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
           ],
         ),
@@ -386,6 +416,117 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _addAgent() {
+    final nameController = TextEditingController();
+    final goalController = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('إنشاء وكيل جديد'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameController, decoration: const InputDecoration(labelText: 'اسم الوكيل')),
+            const SizedBox(height: 10),
+            TextField(controller: goalController, minLines: 2, maxLines: 3, decoration: const InputDecoration(labelText: 'مهمة الوكيل')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () {
+              final name = nameController.text.trim();
+              final goal = goalController.text.trim();
+              if (name.isEmpty || goal.isEmpty) return;
+              setState(() => _agents.add(_Agent(name, goal, false, true)));
+              _saveLocalData();
+              Navigator.pop(dialogContext);
+            },
+            child: const Text('إنشاء'),
+          ),
+        ],
+      ),
+    ).then((_) {
+      nameController.dispose();
+      goalController.dispose();
+    });
+  }
+
+  Widget _agentsPage() {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('وكلاؤك الذكيون', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        const Text('أنشئ وكلاء بمهام واضحة وتحكم في تشغيلهم وصلاحياتهم.', style: TextStyle(color: Colors.white60)),
+        const SizedBox(height: 14),
+        ..._agents.asMap().entries.map((entry) {
+          final agent = entry.value;
+          return Card(
+            color: const Color(0xFF142235),
+            margin: const EdgeInsets.only(bottom: 12),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const CircleAvatar(
+                        backgroundColor: Color(0xFF263A50),
+                        child: Icon(Icons.smart_toy_outlined, color: Color(0xFFD6B36A)),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(agent.name, style: const TextStyle(fontWeight: FontWeight.bold))),
+                      Switch(
+                        value: agent.enabled,
+                        activeColor: const Color(0xFFD6B36A),
+                        onChanged: (value) {
+                          setState(() => agent.enabled = value);
+                          _saveLocalData();
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(agent.goal, style: const TextStyle(color: Colors.white70)),
+                  const Divider(height: 20),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    value: agent.approvalRequired,
+                    activeColor: const Color(0xFFD6B36A),
+                    title: const Text('طلب موافقتي قبل الإجراءات الحساسة', style: TextStyle(fontSize: 13)),
+                    subtitle: const Text('مثل إرسال الرسائل أو الدفع أو حذف البيانات', style: TextStyle(fontSize: 11, color: Colors.white54)),
+                    onChanged: (value) {
+                      setState(() => agent.approvalRequired = value);
+                      _saveLocalData();
+                    },
+                  ),
+                  if (entry.key >= 3)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          setState(() => _agents.removeAt(entry.key));
+                          _saveLocalData();
+                        },
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                        label: const Text('حذف الوكيل'),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        }),
+        OutlinedButton.icon(onPressed: _addAgent, icon: const Icon(Icons.add), label: const Text('إنشاء وكيل جديد')),
+        const SizedBox(height: 8),
+        const Text('تنبيه: إدارة الوكلاء وحفظ إعداداتهم محلياً تعمل الآن. تنفيذ المهام عبر خدمات خارجية يحتاج ربط الأدوات والخادم لاحقاً.', style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.5)),
+      ],
+    );
+  }
+
   Widget _profilePage() {
     return ListView(
       padding: const EdgeInsets.all(18),
@@ -467,6 +608,14 @@ class _IdentityCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Agent {
+  _Agent(this.name, this.goal, this.enabled, this.approvalRequired);
+  final String name;
+  final String goal;
+  bool enabled;
+  bool approvalRequired;
 }
 
 class _Task {
