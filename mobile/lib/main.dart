@@ -356,19 +356,37 @@ class _HomeScreenState extends State<HomeScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: _providersLoading
-                ? const Align(alignment: Alignment.centerRight, child: Text('جاري تحميل مزوّدات الذكاء الاصطناعي...', style: TextStyle(color: Colors.white54, fontSize: 11)))
+                ? const Align(
+                    alignment: Alignment.centerRight,
+                    child: Text('جاري تحميل مزوّدات الذكاء الاصطناعي...', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                  )
                 : _providers.isEmpty
-                    ? const Align(alignment: Alignment.centerRight, child: Text('لا توجد مزوّدات مهيأة على الخادم حالياً.', style: TextStyle(color: Colors.white54, fontSize: 11)))
+                    ? const Align(
+                        alignment: Alignment.centerRight,
+                        child: Text('لا توجد مزوّدات مهيأة على الخادم حالياً.', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                      )
                     : DropdownButtonFormField<String>(
                         value: _selectedProviderId,
                         isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'مزود الذكاء الاصطناعي', prefixIcon: Icon(Icons.hub_outlined), contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 8)),
+                        decoration: const InputDecoration(
+                          labelText: 'مزود الذكاء الاصطناعي',
+                          prefixIcon: Icon(Icons.hub_outlined),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        ),
                         items: _providers.map((provider) {
                           final model = provider['model'] ?? '';
                           final label = provider['label'] ?? provider['id'] ?? '';
-                          return DropdownMenuItem<String>(value: provider['id'], child: Text(model.isEmpty ? label : '$label — $model', overflow: TextOverflow.ellipsis));
+                          return DropdownMenuItem<String>(
+                            value: provider['id'],
+                            child: Text(
+                              model.isEmpty ? label : '$label — $model',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          );
                         }).toList(),
-                        onChanged: _sending ? null : (value) => setState(() => _selectedProviderId = value),
+                        onChanged: _sending
+                            ? null
+                            : (value) => setState(() => _selectedProviderId = value),
                       ),
           ),
         Expanded(
@@ -877,27 +895,40 @@ class _StatusPill extends StatelessWidget {
   }
 }
 ), '');
-      final response = await http.get(Uri.parse('$baseUrl/v1/providers')).timeout(const Duration(seconds: 12));
-      if (response.statusCode != 200) throw const FormatException('Providers unavailable');
+      final response = await http
+          .get(Uri.parse('$baseUrl/v1/providers'))
+          .timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) {
+        throw const FormatException('Providers unavailable');
+      }
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final raw = data['providers'];
       final providers = raw is List
-          ? raw.whereType<Map<String, dynamic>>().map((item) => <String, String>{
+          ? raw.whereType<Map<String, dynamic>>().map((item) {
+              return <String, String>{
                 'id': item['id']?.toString() ?? '',
                 'label': item['label']?.toString() ?? item['id']?.toString() ?? '',
                 'model': item['model']?.toString() ?? '',
-              }).where((item) => item['id']!.isNotEmpty).toList()
+              };
+            }).where((item) => item['id']!.isNotEmpty).toList()
           : <Map<String, String>>[];
       if (!mounted) return;
       setState(() {
         _providers = providers;
-        if (_selectedProviderId == null || !providers.any((p) => p['id'] == _selectedProviderId)) {
+        if (_selectedProviderId == null ||
+            !providers.any((item) => item['id'] == _selectedProviderId)) {
           _selectedProviderId = providers.isEmpty ? null : providers.first['id'];
         }
         _providersLoading = false;
       });
     } catch (_) {
-      if (mounted) setState(() { _providers = []; _selectedProviderId = null; _providersLoading = false; });
+      if (mounted) {
+        setState(() {
+          _providers = [];
+          _selectedProviderId = null;
+          _providersLoading = false;
+        });
+      }
     }
   }
 
