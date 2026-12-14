@@ -50,6 +50,18 @@ export HSM_AI_MODEL="YOUR_MODEL_ID"
 export HSM_CORS_ORIGINS="https://your-web-app.example"
 ```
 
+For multiple OpenAI-compatible providers, you can instead set `HSM_AI_PROVIDERS` to a JSON object on the backend host. Each entry has a server-only base URL, API key, model, and optional display label:
+
+```bash
+export HSM_AI_PROVIDERS='{"provider_a":{"label":"Provider A","base_url":"https://api.provider-a.example/v1","api_key":"SECRET_A","model":"model-a"},"provider_b":{"label":"Provider B","base_url":"https://api.provider-b.example/v1","api_key":"SECRET_B","model":"model-b"}}'
+```
+
+Use actual HTTPS endpoints and secrets from providers you have accounts with. Never commit this value to Git or put it in the mobile app. When this setting contains valid entries, it takes precedence over the single-provider variables above.
+
+- `GET /v1/providers` returns only configured provider IDs, display labels, and model names; it never returns API keys or base URLs.
+- `POST /v1/chat` accepts an optional `provider_id` to select one configured provider. If omitted, the backend selects the first configured provider.
+- This supports OpenAI-compatible APIs only. Services without a compatible API still open from the app's external AI directory and are not magically integrated.
+
 If the provider is not configured, `POST /v1/chat` returns HTTP 503 rather than pretending to generate an AI answer. The health endpoint reports only whether the required settings exist; it never returns their values.
 
 ## Android / Web client
