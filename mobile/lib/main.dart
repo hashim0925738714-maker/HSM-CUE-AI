@@ -186,16 +186,45 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       return;
     }
+
     setState(() {
       _messages.add(value);
       _sending = true;
       _controller.clear();
     });
     await _saveLocalData();
+
     try {
+      final baseUrl = _apiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
       final response = await http
           .post(
-            Uri.parse('${_apiBaseUrl.replaceFirst(RegExp(r'/+
+            Uri.parse('$baseUrl/v1/chat'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'message': value, 'language': 'ar'}),
+          )
+          .timeout(const Duration(seconds: 50));
+
+      final Map<String, dynamic> data =
+          jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200) {
+        final reply = data['reply'] as String? ?? 'وصل رد غير مكتمل من الخادم.';
+        if (mounted) setState(() => _messages.add(reply));
+      } else {
+        final detail = data['detail'] as String? ??
+            'تعذر إكمال الطلب. رمز الحالة: ${response.statusCode}';
+        if (mounted) setState(() => _messages.add('تعذر الرد: $detail'));
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _messages.add(
+          'تعذر الاتصال بالخادم. تحقق من الإنترنت وعنوان الخادم ثم حاول مجدداً.',
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+      await _saveLocalData();
+    }
+  }
 
   @override
   void dispose() {
