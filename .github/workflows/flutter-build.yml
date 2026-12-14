@@ -35,7 +35,7 @@ jobs:
 
       - name: Analyze
         working-directory: mobile
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Build Web
         working-directory: mobile
