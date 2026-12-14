@@ -73,6 +73,35 @@ flutter build apk --dart-define=HSM_API_BASE_URL=https://your-backend.example
 flutter build web --dart-define=HSM_API_BASE_URL=https://your-backend.example
 ```
 
+## Deploy the backend on Render (prepared, not deployed)
+
+The repository includes a root-level `render.yaml` Blueprint for the FastAPI backend:
+
+- Service: `hsm-cue-ai-api`
+- Runtime: Python, with `backend` as the root directory
+- Build: `pip install -r requirements.txt`
+- Start: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- Health check: `/health`
+- Compute: Free plan, Frankfurt region
+- Automatic deploys: disabled until explicitly enabled
+
+To deploy manually:
+1. Open the Render Blueprint flow: https://dashboard.render.com/blueprint/new?repo=https://github.com/hashim0925738714-maker/HSM-CUE-AI
+2. Review the proposed service and any charges before applying. The Blueprint does not create a database.
+3. Apply the Blueprint only when ready. This creates and deploys the backend service.
+4. After the service is live, test `https://YOUR-SERVICE.onrender.com/health` and `/v1/providers`.
+5. Add an exact web-app origin to `HSM_CORS_ORIGINS` only when the web frontend has a known public URL.
+6. Add `HSM_AI_PROVIDERS` in the Render service Environment settings only after choosing an OpenAI-compatible provider. Keep the JSON and API keys out of GitHub and the mobile app.
+
+The Blueprint file is deployment configuration only; it does not create a Render service or deploy anything by itself. No Render resources have been created by this repository change.
+
+After Render provides the backend URL, rebuild the mobile client with:
+```bash
+cd mobile
+flutter build apk --dart-define=HSM_API_BASE_URL=https://YOUR-SERVICE.onrender.com
+flutter build web --dart-define=HSM_API_BASE_URL=https://YOUR-SERVICE.onrender.com
+```
+
 ## Firebase connection (later step)
 Create or select a Firebase project, then run:
 
