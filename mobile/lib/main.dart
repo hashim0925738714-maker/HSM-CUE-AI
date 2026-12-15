@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const String _apiBaseUrl = String.fromEnvironment('HSM_API_BASE_URL', defaultValue: '');
+const String _apiBaseUrl = 'https://hsm-cue-ai-api-edpv.onrender.com';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
