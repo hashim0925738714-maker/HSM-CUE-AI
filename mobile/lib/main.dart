@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -26,7 +27,7 @@ class HsmCueApp extends StatelessWidget {
         brightness: Brightness.dark,
         scaffoldBackgroundColor: background,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFD6B36A),
+          seedColor: const Color(0xFF00FF88),
           brightness: Brightness.dark,
           surface: const Color(0xFF111D2B),
         ),
@@ -211,6 +212,14 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) setState(() { _providers = []; _selectedProviderId = null; _providersLoading = false; });
     }
   }
+  Future<void> _copyMessage(String message) async {
+    await Clipboard.setData(ClipboardData(text: message));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('تم نسخ الرد.')),
+    );
+  }
+
   Future<void> _sendMessage() async {
     final value = _controller.text.trim();
     if (value.isEmpty || _sending) return;
@@ -290,10 +299,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFD6B36A).withValues(alpha: .15),
+                  color: const Color(0xFF00FF88).withValues(alpha: .15),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.auto_awesome, color: Color(0xFFD6B36A)),
+                child: const Icon(Icons.auto_awesome, color: Color(0xFF00FF88)),
               ),
               const SizedBox(width: 10),
               const Column(
@@ -316,7 +325,7 @@ class _HomeScreenState extends State<HomeScreen> {
         body: SafeArea(child: pages[_tab]),
         bottomNavigationBar: NavigationBar(
           backgroundColor: const Color(0xFF101B29),
-          indicatorColor: const Color(0xFFD6B36A).withValues(alpha: .18),
+          indicatorColor: const Color(0xFF00FF88).withValues(alpha: .18),
           selectedIndex: _tab,
           onDestinationSelected: (value) => setState(() => _tab = value),
           destinations: const [
@@ -342,11 +351,11 @@ class _HomeScreenState extends State<HomeScreen> {
               colors: [Color(0xFF172B40), Color(0xFF111D2B)],
             ),
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: const Color(0xFFD6B36A).withValues(alpha: .25)),
+            border: Border.all(color: const Color(0xFF00FF88).withValues(alpha: .25)),
           ),
           child: const Row(
             children: [
-              Icon(Icons.bolt, color: Color(0xFFD6B36A), size: 28),
+              Icon(Icons.bolt, color: Color(0xFF00FF88), size: 28),
               SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -411,7 +420,28 @@ class _HomeScreenState extends State<HomeScreen> {
                     borderRadius: BorderRadius.circular(17),
                     border: Border.all(color: Colors.white.withValues(alpha: .05)),
                   ),
-                  child: Text(_messages[index], style: const TextStyle(height: 1.5)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_messages[index], style: const TextStyle(height: 1.5)),
+                      if (!isUser) ...[
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () => _copyMessage(_messages[index]),
+                            icon: const Icon(Icons.copy_rounded, size: 16),
+                            label: const Text('نسخ الرد'),
+                            style: TextButton.styleFrom(
+                              foregroundColor: const Color(0xFF00FF88),
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               );
             },
@@ -441,7 +471,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(width: 8),
               IconButton.filled(
-                style: IconButton.styleFrom(backgroundColor: const Color(0xFFD6B36A), foregroundColor: const Color(0xFF101820)),
+                style: IconButton.styleFrom(backgroundColor: const Color(0xFF00FF88), foregroundColor: const Color(0xFF101820)),
                 onPressed: _sending ? null : _sendMessage,
                 icon: _sending
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
@@ -469,7 +499,7 @@ class _HomeScreenState extends State<HomeScreen> {
             margin: const EdgeInsets.only(bottom: 10),
             child: CheckboxListTile(
               value: task.done,
-              activeColor: const Color(0xFFD6B36A),
+              activeColor: const Color(0xFF00FF88),
               onChanged: (value) {
                 setState(() => task.done = value ?? false);
                 _saveLocalData();
@@ -508,7 +538,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Card(
           color: const Color(0xFF172B40),
           child: ListTile(
-            leading: const Icon(Icons.hub_outlined, color: Color(0xFFD6B36A), size: 30),
+            leading: const Icon(Icons.hub_outlined, color: Color(0xFF00FF88), size: 30),
             title: const Text('مكتبة مواقع الذكاء الاصطناعي', style: TextStyle(fontWeight: FontWeight.bold)),
             subtitle: const Text('استكشف أدوات المحادثة والصور والفيديو والبرمجة', style: TextStyle(color: Colors.white60)),
             trailing: const Icon(Icons.arrow_forward_ios, size: 16),
@@ -519,7 +549,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ...tools.map((tool) => Card(
           color: const Color(0xFF142235),
           child: ListTile(
-            leading: Icon(tool.$1, color: const Color(0xFFD6B36A)),
+            leading: Icon(tool.$1, color: const Color(0xFF00FF88)),
             title: Text(tool.$2),
             subtitle: Text(tool.$3, style: const TextStyle(color: Colors.white60)),
             trailing: const Icon(Icons.chevron_left),
@@ -588,13 +618,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       const CircleAvatar(
                         backgroundColor: Color(0xFF263A50),
-                        child: Icon(Icons.smart_toy_outlined, color: Color(0xFFD6B36A)),
+                        child: Icon(Icons.smart_toy_outlined, color: Color(0xFF00FF88)),
                       ),
                       const SizedBox(width: 10),
                       Expanded(child: Text(agent.name, style: const TextStyle(fontWeight: FontWeight.bold))),
                       Switch(
                         value: agent.enabled,
-                        activeColor: const Color(0xFFD6B36A),
+                        activeColor: const Color(0xFF00FF88),
                         onChanged: (value) {
                           setState(() => agent.enabled = value);
                           _saveLocalData();
@@ -609,7 +639,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     contentPadding: EdgeInsets.zero,
                     dense: true,
                     value: agent.approvalRequired,
-                    activeColor: const Color(0xFFD6B36A),
+                    activeColor: const Color(0xFF00FF88),
                     title: const Text('طلب موافقتي قبل الإجراءات الحساسة', style: TextStyle(fontSize: 13)),
                     subtitle: const Text('مثل إرسال الرسائل أو الدفع أو حذف البيانات', style: TextStyle(fontSize: 11, color: Colors.white54)),
                     onChanged: (value) {
@@ -648,7 +678,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const CircleAvatar(
           radius: 38,
           backgroundColor: Color(0xFF263A50),
-          child: Icon(Icons.person, size: 40, color: Color(0xFFD6B36A)),
+          child: Icon(Icons.person, size: 40, color: Color(0xFF00FF88)),
         ),
         const SizedBox(height: 12),
         const Center(child: Text('حساب HSM', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
@@ -667,7 +697,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Card(
       color: const Color(0xFF142235),
       child: ListTile(
-        leading: Icon(icon, color: const Color(0xFFD6B36A)),
+        leading: Icon(icon, color: const Color(0xFF00FF88)),
         title: Text(title),
         subtitle: Text(subtitle, style: const TextStyle(color: Colors.white60)),
         trailing: const Icon(Icons.chevron_left),
@@ -810,8 +840,8 @@ class _AiDirectoryScreenState extends State<_AiDirectoryScreen> {
                           color: const Color(0xFF142235),
                           child: ListTile(
                             leading: CircleAvatar(
-                              backgroundColor: const Color(0xFFD6B36A).withValues(alpha: .14),
-                              child: const Icon(Icons.auto_awesome, color: Color(0xFFD6B36A)),
+                              backgroundColor: const Color(0xFF00FF88).withValues(alpha: .14),
+                              child: const Icon(Icons.auto_awesome, color: Color(0xFF00FF88)),
                             ),
                             title: Text(service.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                             subtitle: Text(
@@ -853,13 +883,13 @@ class _IdentityCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFF142235),
         borderRadius: BorderRadius.circular(17),
-        border: Border.all(color: const Color(0xFFD6B36A).withValues(alpha: .20)),
+        border: Border.all(color: const Color(0xFF00FF88).withValues(alpha: .20)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: const Color(0xFFD6B36A), size: 22),
+          Icon(icon, color: const Color(0xFF00FF88), size: 22),
           const SizedBox(height: 7),
           Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
           Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 10)),
@@ -892,10 +922,10 @@ class _StatusPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
-        color: const Color(0xFFD6B36A).withValues(alpha: .13),
+        color: const Color(0xFF00FF88).withValues(alpha: .13),
         borderRadius: BorderRadius.circular(30),
       ),
-      child: const Text('تجريبي', style: TextStyle(color: Color(0xFFD6B36A), fontSize: 10)),
+      child: const Text('تجريبي', style: TextStyle(color: Color(0xFF00FF88), fontSize: 10)),
     );
   }
 }
