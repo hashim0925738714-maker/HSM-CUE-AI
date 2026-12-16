@@ -283,10 +283,11 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final pages = [
+      _homePage(),
       _assistantPage(),
-      _tasksPage(),
-      _toolsPage(),
       _agentsPage(),
+      _toolsPage(),
+      _tasksPage(),
       _profilePage(),
     ];
     return Directionality(
@@ -322,21 +323,100 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
-        body: SafeArea(child: pages[_tab]),
-        bottomNavigationBar: NavigationBar(
+        drawer: Drawer(
           backgroundColor: const Color(0xFF101B29),
-          indicatorColor: const Color(0xFF00FF88).withValues(alpha: .18),
-          selectedIndex: _tab,
-          onDestinationSelected: (value) => setState(() => _tab = value),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat), label: 'المساعد'),
-            NavigationDestination(icon: Icon(Icons.check_circle_outline), selectedIcon: Icon(Icons.check_circle), label: 'المهام'),
-            NavigationDestination(icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view), label: 'الأدوات'),
-            NavigationDestination(icon: Icon(Icons.smart_toy_outlined), selectedIcon: Icon(Icons.smart_toy), label: 'الوكلاء'),
-            NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
-          ],
+          child: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 18, 20, 22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('HSM CUE AI', style: TextStyle(color: Color(0xFF00FF88), fontSize: 21, fontWeight: FontWeight.w800)),
+                      SizedBox(height: 4),
+                      Text('مساعدك الشخصي الذكي', style: TextStyle(color: Colors.white60)),
+                    ],
+                  ),
+                ),
+                _drawerItem('الرئيسية', 0),
+                _drawerItem('المساعد الذكي', 1),
+                _drawerItem('الوكلاء', 2),
+                _drawerItem('مركز الأدوات', 3),
+                _drawerItem('مهامك', 4),
+                _drawerItem('حسابي', 5),
+              ],
+            ),
+          ),
         ),
+        body: SafeArea(child: pages[_tab]),
       ),
+    );
+  }
+
+  Widget _drawerItem(String label, int index) {
+    return ListTile(
+      title: Text(label, style: TextStyle(
+        color: _tab == index ? const Color(0xFF00FF88) : Colors.white,
+        fontWeight: _tab == index ? FontWeight.bold : FontWeight.normal,
+      )),
+      selected: _tab == index,
+      onTap: () {
+        Navigator.pop(context);
+        setState(() => _tab = index);
+      },
+    );
+  }
+
+  Widget _homePage() {
+    final sections = [
+      ('المحادثة الذكية', 'تحدث مع HSM CUE AI', 1),
+      ('الوكلاء الذكيون', 'أنشئ وكلاء ونظّم صلاحياتهم', 2),
+      ('مركز الأدوات', 'البريد والهاتف والمحفظة وغيرها', 3),
+      ('مهامك', 'تابع مهامك اليومية', 4),
+      ('حسابي', 'الإعدادات والخصوصية', 5),
+    ];
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [Color(0xFF142B3D), Color(0xFF08111D)],
+            ),
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(color: const Color(0xFF00FF88).withValues(alpha: .28)),
+          ),
+          child: Column(
+            children: [
+              const Icon(Icons.smart_toy_rounded, size: 112, color: Color(0xFF00FF88)),
+              const SizedBox(height: 12),
+              const Text('HSM CUE AI', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, letterSpacing: 1)),
+              const SizedBox(height: 6),
+              const Text('مساعدك الشخصي الذكي', style: TextStyle(color: Colors.white70)),
+              const SizedBox(height: 18),
+              const Text('كيف أقدر أساعدك اليوم؟', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        const Text('مساحات العمل', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 10),
+        ...sections.map((section) => Card(
+          color: const Color(0xFF142235),
+          margin: const EdgeInsets.only(bottom: 9),
+          child: ListTile(
+            title: Text(section.$1, style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text(section.$2, style: const TextStyle(color: Colors.white60)),
+            trailing: const Icon(Icons.chevron_left, color: Color(0xFF00FF88)),
+            onTap: () => setState(() => _tab = section.$3),
+          ),
+        )),
+      ],
     );
   }
 
