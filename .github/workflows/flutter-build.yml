@@ -50,7 +50,7 @@ jobs:
               end = content.find(">", start)
               if start < 0 or end < 0:
                   raise SystemExit("Could not locate the manifest root element.")
-              content = content[:end + 1] + "\\n" + permission + content[end + 1:]
+              content = content[:end + 1] + "\n" + permission + content[end + 1:]
               manifest.write_text(content, encoding="utf-8")
           if "android.permission.INTERNET" not in manifest.read_text(encoding="utf-8"):
               raise SystemExit("Internet permission was not added.")
