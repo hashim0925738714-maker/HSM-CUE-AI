@@ -107,6 +107,31 @@ class ApiTests(unittest.TestCase):
         from app.main import clean_reply
         self.assertEqual(clean_reply("عايز إيه كده​"), "داير شنو كدا")
 
+    def test_memory_goals_feed_ideas_flow(self):
+        import app.main as m, os
+        with patch.object(m, "DB_PATH", "/tmp/hsm_cue_test2.db"):
+            if os.path.exists("/tmp/hsm_cue_test2.db"): os.remove("/tmp/hsm_cue_test2.db")
+            r=self.client.post("/v1/chat", json={"message":"تذكر أن مشروعي اسمه HSM","device_id":"dev2"})
+            self.assertEqual(r.json()["mode"],"memory")
+            r=self.client.get("/v1/memory", params={"device_id":"dev2"})
+            self.assertEqual(len(r.json()["facts"]),1)
+            r=self.client.post("/v1/goals", json={"device_id":"dev2","title":"أول عميل","category":"عمل"})
+            gid=r.json()["id"]
+            r=self.client.post(f"/v1/goals/{gid}/entries", json={"device_id":"dev2","note":"نشرت الإعلان","progress":40})
+            self.assertEqual(r.json()["progress"],40)
+            self.assertEqual(len(r.json()["entries"]),1)
+            r=self.client.get("/v1/feed", params={"device_id":"dev2"})
+            self.assertTrue(any(c["icon"]=="goals" for c in r.json()["cards"]))
+            with patch.dict(os.environ, {"HSM_AI_PROVIDERS":"{}"}, clear=False):
+                with patch("app.main.PROVIDER_URL",""), patch("app.main.PROVIDER_KEY",""), patch("app.main.PROVIDER_MODEL",""):
+                    r=self.client.get("/v1/ideas", params={"device_id":"dev2"})
+            self.assertEqual(r.json()["source"],"local")
+            self.assertEqual(len(r.json()["ideas"]),6)
+            r=self.client.delete("/v1/data", params={"device_id":"dev2"})
+            self.assertTrue(r.json()["ok"])
+            r=self.client.get("/v1/goals", params={"device_id":"dev2"})
+            self.assertEqual(r.json()["goals"],[])
+
 
 if __name__ == "__main__":
     unittest.main()
