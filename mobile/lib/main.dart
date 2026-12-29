@@ -462,7 +462,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return Drawer(
       child: SafeArea(
         child: ListView(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 20, 20, 6),
@@ -1124,7 +1123,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 6),
         OutlinedButton.icon(onPressed: _addAgent, icon: const Icon(Icons.add), label: const Text('إنشاء وكيل جديد')),
         const SizedBox(height: 12),
-        const Text('مدير البريد بيشتغل على نص الإيميل البتلصقو في المحادثة، وبيعمل مسودة بس — ما بيرسل أي شيء بدون موافقتك.',
+        Text('مدير البريد بيشتغل على نص الإيميل البتلصقو في المحادثة، وبيعمل مسودة بس — ما بيرسل أي شيء بدون موافقتك.',
             style: TextStyle(color: _muted, fontSize: 12, height: 1.5)),
       ],
     );
@@ -1199,7 +1198,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Text('مهامك محفوظة في الخادم ومرتبطة بجهازك.', style: TextStyle(color: _muted)),
         const SizedBox(height: 14),
         if (_tasks.isEmpty)
-          const Padding(padding: EdgeInsets.symmetric(vertical: 30),
+          Padding(padding: EdgeInsets.symmetric(vertical: 30),
               child: Center(child: Text('ما عندك مهام لسة. ضيف أول مهمة 👇', style: TextStyle(color: _muted)))),
         ..._tasks.map((task) => Card(
               margin: const EdgeInsets.only(bottom: 10),
@@ -1286,7 +1285,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Text('مواعيدك محفوظة في الخادم، والجاية منها بتظهر في الموجز. إشعارات التلفون لسة ما اتوصلت.', style: TextStyle(color: _muted)),
         const SizedBox(height: 14),
         if (_appts.isEmpty)
-          const Padding(padding: EdgeInsets.symmetric(vertical: 30),
+          Padding(padding: EdgeInsets.symmetric(vertical: 30),
               child: Center(child: Text('ما عندك مواعيد لسة. ضيف أول موعد 👇', style: TextStyle(color: _muted)))),
         ..._appts.map((appt) => Card(
               margin: const EdgeInsets.only(bottom: 10),
@@ -1438,7 +1437,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             )),
         const SizedBox(height: 8),
-        const Text('الهاتف والمحفظة والبريد المباشر لسة ما اتوصلوا — بيحتاجوا ربط وصلاحيات منك أول.',
+        Text('الهاتف والمحفظة والبريد المباشر لسة ما اتوصلوا — بيحتاجوا ربط وصلاحيات منك أول.',
             style: TextStyle(color: _muted, fontSize: 12, height: 1.5)),
       ],
     );
@@ -1737,7 +1736,7 @@ class _AiDirectoryScreenState extends State<_AiDirectoryScreen> {
                 )).toList(),
               ),
             ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
               child: Text(
                 'دي روابط لمواقع خارجية، ما تكامل مباشر مع حسابك.',
