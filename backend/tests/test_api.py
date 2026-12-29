@@ -85,6 +85,28 @@ class ApiTests(unittest.TestCase):
                 response = self.client.post("/v1/chat", json={"message": "hello"})
         self.assertEqual(response.status_code, 503)
 
+    def test_agents_tasks_appointments_flow(self):
+        import app.main as m
+        with patch.object(m, "DB_PATH", "/tmp/hsm_cue_test.db"):
+            import os
+            if os.path.exists("/tmp/hsm_cue_test.db"): os.remove("/tmp/hsm_cue_test.db")
+            r=self.client.get("/v1/agents", params={"device_id":"dev1"})
+            self.assertEqual(len(r.json()["builtin"]),3)
+            r=self.client.post("/v1/agents", json={"device_id":"dev1","name":"وكيل المبيعات","instructions":"رد بالسوداني"})
+            self.assertEqual(r.status_code,200)
+            r=self.client.post("/v1/tasks", json={"device_id":"dev1","title":"اتصل بالزبون"})
+            tid=r.json()["id"]
+            r=self.client.patch(f"/v1/tasks/{tid}", params={"device_id":"dev1"}, json={"done":True})
+            self.assertTrue(r.json()["ok"])
+            r=self.client.post("/v1/appointments", json={"device_id":"dev1","title":"اجتماع","starts_at":"2026-12-30T10:00:00+02:00"})
+            self.assertEqual(r.status_code,200)
+            r=self.client.get("/v1/appointments", params={"device_id":"dev1"})
+            self.assertEqual(len(r.json()["appointments"]),1)
+
+    def test_clean_reply_sudanese(self):
+        from app.main import clean_reply
+        self.assertEqual(clean_reply("عايز إيه كده​"), "داير شنو كدا")
+
 
 if __name__ == "__main__":
     unittest.main()
