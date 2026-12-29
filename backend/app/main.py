@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.5.0"
 PROVIDER_URL = os.getenv("HSM_AI_BASE_URL", "").strip().rstrip("/")
 PROVIDER_KEY = os.getenv("HSM_AI_API_KEY", "").strip()
 PROVIDER_MODEL = os.getenv("HSM_AI_MODEL", "").strip()
@@ -120,6 +120,14 @@ def db() -> sqlite3.Connection:
           id TEXT PRIMARY KEY, device_id TEXT, title TEXT, starts_at TEXT, note TEXT, ts REAL);
         CREATE TABLE IF NOT EXISTS agents(
           id TEXT PRIMARY KEY, device_id TEXT, name TEXT, instructions TEXT, ts REAL);
+        CREATE TABLE IF NOT EXISTS facts(
+          id TEXT PRIMARY KEY, device_id TEXT, text TEXT, ts REAL);
+        CREATE TABLE IF NOT EXISTS goals(
+          id TEXT PRIMARY KEY, device_id TEXT, title TEXT, category TEXT,
+          target TEXT, progress INTEGER DEFAULT 0, done INTEGER DEFAULT 0, ts REAL);
+        CREATE TABLE IF NOT EXISTS goal_entries(
+          id TEXT PRIMARY KEY, goal_id TEXT, device_id TEXT, note TEXT,
+          progress INTEGER, ts REAL);
         """
     )
     return conn
@@ -249,6 +257,7 @@ async def health():
         "ai_configured": bool(providers),
         "provider_count": len(providers),
         "agents": [a["id"] for a in BUILTIN_AGENTS],
+        "features": ["chat", "agents", "tasks", "appointments", "memory", "goals", "feed", "ideas", "email-triage"],
     }
 
 
@@ -263,9 +272,37 @@ async def list_providers():
     }
 
 
+REMEMBER_PREFIXES = ("تذكر أن", "تذكر ان", "احفظ أن", "احفظ ان", "اتذكر أن", "remember that", "remember:")
+
+
 @app.post("/v1/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
+    # «تذكر أن ...» saves a memory fact without spending AI quota.
+    lowered = request.message.strip().lower()
+    for prefix in REMEMBER_PREFIXES:
+        if lowered.startswith(prefix) and request.device_id:
+            fact = request.message.strip()[len(prefix):].strip(" :،")
+            if fact:
+                conn = db()
+                conn.execute("INSERT INTO facts VALUES(?,?,?,?)",
+                             (uuid.uuid4().hex[:12], request.device_id, fact[:500], time.time()))
+                conn.commit(); conn.close()
+                reply = f"حاضر يا زول، حفظتها في ذاكرتي ✅: {fact}" if request.language == "ar" else f"Saved to memory ✅: {fact}"
+                return ChatResponse(reply=reply, mode="memory", provider_id="local")
     system = SUDANESE_SYSTEM if request.language == "ar" else ENGLISH_SYSTEM
+    if request.device_id:
+        conn = db()
+        fact_rows = conn.execute(
+            "SELECT text FROM facts WHERE device_id=? ORDER BY ts DESC LIMIT 20",
+            (request.device_id,)).fetchall()
+        goal_rows = conn.execute(
+            "SELECT title, progress FROM goals WHERE device_id=? AND done=0 ORDER BY ts LIMIT 10",
+            (request.device_id,)).fetchall()
+        conn.close()
+        if fact_rows:
+            system += "\nSaved facts about the user (use naturally, never recite the list): " + "; ".join(r["text"] for r in fact_rows)
+        if goal_rows:
+            system += "\nUser active goals: " + "; ".join(f'{r["title"]} ({r["progress"]}%)' for r in goal_rows)
     extra = agent_instructions(request.agent_id, request.device_id)
     if extra:
         system += f"\nAgent instructions: {extra}"
@@ -466,3 +503,239 @@ async def email_triage(body: EmailTriage):
         [{"role": "system", "content": system}, {"role": "user", "content": body.text}]
     )
     return {"result": reply, "provider_id": provider_id, "sent": False}
+
+
+# ---------- memory facts ----------
+class FactCreate(BaseModel):
+    device_id: str = Field(min_length=1, max_length=120)
+    text: str = Field(min_length=1, max_length=500)
+
+
+@app.get("/v1/memory")
+async def list_facts(device_id: str):
+    conn = db()
+    rows = conn.execute("SELECT id, text, ts FROM facts WHERE device_id=? ORDER BY ts DESC", (device_id,)).fetchall()
+    conn.close()
+    return {"facts": [dict(r) for r in rows]}
+
+
+@app.post("/v1/memory")
+async def create_fact(body: FactCreate):
+    fact_id = uuid.uuid4().hex[:12]
+    conn = db()
+    conn.execute("INSERT INTO facts VALUES(?,?,?,?)", (fact_id, body.device_id, body.text, time.time()))
+    conn.commit(); conn.close()
+    return {"id": fact_id, "text": body.text}
+
+
+@app.delete("/v1/memory/{fact_id}")
+async def delete_fact(fact_id: str, device_id: str = ""):
+    conn = db()
+    cur = conn.execute("DELETE FROM facts WHERE id=? AND device_id=?", (fact_id, device_id))
+    conn.commit(); conn.close()
+    if cur.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Fact not found.")
+    return {"ok": True}
+
+
+# ---------- goals ----------
+class GoalCreate(BaseModel):
+    device_id: str = Field(min_length=1, max_length=120)
+    title: str = Field(min_length=1, max_length=200)
+    category: str = Field(default="عام", max_length=40)
+    target: str = Field(default="", max_length=200)
+
+
+class GoalPatch(BaseModel):
+    progress: int | None = Field(default=None, ge=0, le=100)
+    done: bool | None = None
+    title: str | None = Field(default=None, max_length=200)
+
+
+class GoalEntryCreate(BaseModel):
+    device_id: str = Field(min_length=1, max_length=120)
+    note: str = Field(min_length=1, max_length=500)
+    progress: int | None = Field(default=None, ge=0, le=100)
+
+
+def _goal_dict(conn, row) -> dict:
+    entries = conn.execute(
+        "SELECT id, note, progress, ts FROM goal_entries WHERE goal_id=? ORDER BY ts DESC LIMIT 20",
+        (row["id"],)).fetchall()
+    return {**dict(row), "done": bool(row["done"]), "entries": [dict(e) for e in entries]}
+
+
+@app.get("/v1/goals")
+async def list_goals(device_id: str):
+    conn = db()
+    rows = conn.execute("SELECT * FROM goals WHERE device_id=? ORDER BY done, ts DESC", (device_id,)).fetchall()
+    goals = [_goal_dict(conn, r) for r in rows]
+    conn.close()
+    return {"goals": goals}
+
+
+@app.post("/v1/goals")
+async def create_goal(body: GoalCreate):
+    goal_id = uuid.uuid4().hex[:12]
+    conn = db()
+    conn.execute("INSERT INTO goals VALUES(?,?,?,?,?,?,?,?)",
+                 (goal_id, body.device_id, body.title, body.category, body.target, 0, 0, time.time()))
+    conn.commit()
+    row = conn.execute("SELECT * FROM goals WHERE id=?", (goal_id,)).fetchone()
+    goal = _goal_dict(conn, row)
+    conn.close()
+    return goal
+
+
+@app.patch("/v1/goals/{goal_id}")
+async def patch_goal(goal_id: str, body: GoalPatch, device_id: str = ""):
+    conn = db()
+    row = conn.execute("SELECT * FROM goals WHERE id=? AND device_id=?", (goal_id, device_id)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Goal not found.")
+    progress = body.progress if body.progress is not None else row["progress"]
+    done = body.done if body.done is not None else bool(row["done"])
+    if progress >= 100:
+        done = True
+    conn.execute("UPDATE goals SET progress=?, done=?, title=? WHERE id=?",
+                 (progress, 1 if done else 0, body.title or row["title"], goal_id))
+    conn.commit()
+    row = conn.execute("SELECT * FROM goals WHERE id=?", (goal_id,)).fetchone()
+    goal = _goal_dict(conn, row)
+    conn.close()
+    return goal
+
+
+@app.post("/v1/goals/{goal_id}/entries")
+async def add_goal_entry(goal_id: str, body: GoalEntryCreate):
+    conn = db()
+    row = conn.execute("SELECT * FROM goals WHERE id=? AND device_id=?", (goal_id, body.device_id)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Goal not found.")
+    progress = body.progress if body.progress is not None else row["progress"]
+    conn.execute("INSERT INTO goal_entries VALUES(?,?,?,?,?,?)",
+                 (uuid.uuid4().hex[:12], goal_id, body.device_id, body.note, progress, time.time()))
+    conn.execute("UPDATE goals SET progress=?, done=? WHERE id=?",
+                 (progress, 1 if progress >= 100 else row["done"], goal_id))
+    conn.commit()
+    row = conn.execute("SELECT * FROM goals WHERE id=?", (goal_id,)).fetchone()
+    goal = _goal_dict(conn, row)
+    conn.close()
+    return goal
+
+
+@app.delete("/v1/goals/{goal_id}")
+async def delete_goal(goal_id: str, device_id: str = ""):
+    conn = db()
+    cur = conn.execute("DELETE FROM goals WHERE id=? AND device_id=?", (goal_id, device_id))
+    conn.execute("DELETE FROM goal_entries WHERE goal_id=? AND device_id=?", (goal_id, device_id))
+    conn.commit(); conn.close()
+    if cur.rowcount == 0:
+        raise HTTPException(status_code=404, detail="Goal not found.")
+    return {"ok": True}
+
+
+# ---------- daily feed / brief (built from real user data, no AI quota) ----------
+SUDANESE_TIPS = [
+    "نصيحة الليلة: رتّب مهامك من الأهم، وابدأ بواحدة صغيرة عشان تتحرك.",
+    "نصيحة الليلة: راجع مواعيد باكر من هسة، وجهّز حاجاتك بدري.",
+    "نصيحة الليلة: أي زبون منتظر رد، الرد السريع بيبني الثقة والمبيعات.",
+    "نصيحة الليلة: خصّص نص ساعة لهدفك الأكبر، الاستمرارية أهم من الحماس.",
+    "نصيحة الليلة: اكتب مصاريف اليوم، القروش البتتتبع ما بتضيع.",
+    "نصيحة الليلة: اشرب جبنتك على مهل، وخطط لباكر قبل ما تنوم.",
+    "نصيحة الليلة: خطوة واحدة صاح كل يوم بتصل بيك بعيد، بالحيل.",
+]
+
+
+@app.get("/v1/feed")
+async def daily_feed(device_id: str):
+    now = datetime.now(timezone.utc)
+    conn = db()
+    tasks = conn.execute("SELECT title, done FROM tasks WHERE device_id=? ORDER BY done, ts", (device_id,)).fetchall()
+    appts = conn.execute("SELECT title, starts_at FROM appointments WHERE device_id=? ORDER BY starts_at", (device_id,)).fetchall()
+    goals = conn.execute("SELECT title, progress FROM goals WHERE device_id=? AND done=0 ORDER BY ts", (device_id,)).fetchall()
+    facts_count = conn.execute("SELECT COUNT(*) c FROM facts WHERE device_id=?", (device_id,)).fetchone()["c"]
+    conn.close()
+    open_tasks = [t["title"] for t in tasks if not t["done"]]
+    done_tasks = [t["title"] for t in tasks if t["done"]]
+    upcoming = []
+    for a in appts:
+        try:
+            ts = datetime.fromisoformat(a["starts_at"].replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            continue
+        if ts >= now.timestamp() - 3600:
+            upcoming.append({"title": a["title"], "starts_at": a["starts_at"]})
+    cards = []
+    if upcoming:
+        cards.append({"icon": "calendar", "title": "مواعيدك الجاية",
+                      "body": "\n".join(f'• {u["title"]} — {u["starts_at"][:16].replace("T", " ")}' for u in upcoming[:5])})
+    if open_tasks:
+        cards.append({"icon": "tasks", "title": f"مهام مفتوحة ({len(open_tasks)})",
+                      "body": "\n".join(f"• {t}" for t in open_tasks[:5])})
+    if done_tasks:
+        cards.append({"icon": "done", "title": "أنجزت ✅", "body": "\n".join(f"• {t}" for t in done_tasks[:5])})
+    if goals:
+        cards.append({"icon": "goals", "title": "أهدافك",
+                      "body": "\n".join(f'• {g["title"]} — {g["progress"]}%' for g in goals[:5])})
+    cards.append({"icon": "tip", "title": "نصيحة سودانية", "body": SUDANESE_TIPS[now.timetuple().tm_yday % len(SUDANESE_TIPS)]})
+    if not (upcoming or open_tasks or goals):
+        cards.insert(0, {"icon": "start", "title": "ابدأ يومك",
+                         "body": "ضيف مهمة أو هدف أو موعد، والموجز بيتبني من حاجاتك الحقيقية كل يوم."})
+    return {"date": now.date().isoformat(), "cards": cards,
+            "counts": {"open_tasks": len(open_tasks), "upcoming": len(upcoming),
+                       "goals": len(goals), "facts": facts_count}}
+
+
+# ---------- ideas (AI when available, honest local fallback) ----------
+FALLBACK_IDEAS = [
+    {"title": "نظّم يومك", "prompt": "أها، نظّم لي يومي الليلة حسب مهامي ومواعيدي"},
+    {"title": "إعلان بيع", "prompt": "اكتب لي إعلان بيع جذاب بالسوداني لمنتجي"},
+    {"title": "خطة هدف", "prompt": "ساعدني أعمل خطة عملية لهدفي خطوة خطوة"},
+    {"title": "رد على زبون", "prompt": "اكتب لي رد مهذب على زبون زعلان بالسوداني"},
+    {"title": "قصة سودانية", "prompt": "احكي لي قصة سودانية قصيرة من القضارف"},
+    {"title": "ميزانية", "prompt": "ساعدني أنظم ميزانيتي الشهرية بالجنيه"},
+]
+
+
+@app.get("/v1/ideas")
+async def ideas(device_id: str = "", language: Literal["ar", "en"] = "ar"):
+    context_bits = []
+    if device_id:
+        conn = db()
+        goals = conn.execute("SELECT title FROM goals WHERE device_id=? AND done=0 LIMIT 5", (device_id,)).fetchall()
+        facts = conn.execute("SELECT text FROM facts WHERE device_id=? ORDER BY ts DESC LIMIT 5", (device_id,)).fetchall()
+        conn.close()
+        context_bits = [g["title"] for g in goals] + [f["text"] for f in facts]
+    try:
+        system = (SUDANESE_SYSTEM if language == "ar" else ENGLISH_SYSTEM) + (
+            "\nSuggest exactly 6 short, useful things the user can ask you today, tailored to their context. "
+            "Reply with ONLY a JSON array of objects {\"title\": short title, \"prompt\": full message to send}. No other text.")
+        user = "Context: " + ("; ".join(context_bits) if context_bits else "a Sudanese developer/creator")
+        reply, provider_id = await ai_reply(
+            [{"role": "system", "content": system}, {"role": "user", "content": user}])
+        match = re.search(r"\[.*\]", reply, re.S)
+        parsed = json.loads(match.group(0)) if match else []
+        clean = [{"title": str(i["title"])[:60], "prompt": str(i["prompt"])[:300]}
+                 for i in parsed if isinstance(i, dict) and i.get("title") and i.get("prompt")][:6]
+        if clean:
+            return {"ideas": clean, "source": provider_id}
+    except Exception:
+        pass
+    return {"ideas": FALLBACK_IDEAS, "source": "local"}
+
+
+# ---------- delete all device data ----------
+@app.delete("/v1/data")
+async def delete_all_data(device_id: str):
+    if not device_id:
+        raise HTTPException(status_code=400, detail="device_id required.")
+    conn = db()
+    deleted = {}
+    for table in ("memory", "tasks", "appointments", "agents", "facts", "goals", "goal_entries"):
+        cur = conn.execute(f"DELETE FROM {table} WHERE device_id=?", (device_id,))
+        deleted[table] = cur.rowcount
+    conn.commit(); conn.close()
+    return {"ok": True, "deleted": deleted}
