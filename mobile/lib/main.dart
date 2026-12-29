@@ -10,11 +10,14 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 const String _apiBaseUrl = 'https://hsm-cue-ai-api-edpv.onrender.com';
-const Color _bg = Color(0xFF0B0F14);
-const Color _surface = Color(0xFF151B23);
-const Color _surface2 = Color(0xFF1C242F);
 const Color _accent = Color(0xFF00E07A);
-const Color _muted = Color(0xFF9AA7B4);
+bool _isDark = true;
+final ValueNotifier<ThemeMode> _themeMode = ValueNotifier(ThemeMode.dark);
+Color get _bg => _isDark ? const Color(0xFF0B0F14) : const Color(0xFFF4F7F5);
+Color get _surface => _isDark ? const Color(0xFF151B23) : Colors.white;
+Color get _surface2 => _isDark ? const Color(0xFF1C242F) : const Color(0xFFE7EEE9);
+Color get _muted => _isDark ? const Color(0xFF9AA7B4) : const Color(0xFF5B6B62);
+Color get _ink => _isDark ? Colors.white : const Color(0xFF10201A);
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,43 +27,57 @@ void main() {
 class HsmCueApp extends StatelessWidget {
   const HsmCueApp({super.key});
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'HSM CUE AI',
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: _bg,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: _accent,
-          brightness: Brightness.dark,
-          surface: _surface,
-        ),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: _bg,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-        ),
-        drawerTheme: const DrawerThemeData(backgroundColor: Color(0xFF0E141B)),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: _surface2,
-          hintStyle: const TextStyle(color: _muted),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide.none,
-          ),
-        ),
-        cardTheme: CardThemeData(
-          color: _surface,
-          elevation: 0,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+  ThemeData _theme(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      scaffoldBackgroundColor: dark ? const Color(0xFF0B0F14) : const Color(0xFFF4F7F5),
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: _accent,
+        brightness: brightness,
+        surface: dark ? const Color(0xFF151B23) : Colors.white,
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: dark ? const Color(0xFF0B0F14) : const Color(0xFFF4F7F5),
+        foregroundColor: dark ? Colors.white : const Color(0xFF10201A),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+      ),
+      drawerTheme: DrawerThemeData(
+          backgroundColor: dark ? const Color(0xFF0E141B) : const Color(0xFFEFF4F0)),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: dark ? const Color(0xFF1C242F) : const Color(0xFFE7EEE9),
+        hintStyle: TextStyle(color: dark ? const Color(0xFF9AA7B4) : const Color(0xFF5B6B62)),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide.none,
         ),
       ),
-      home: const HomeScreen(),
+      cardTheme: CardThemeData(
+        color: dark ? const Color(0xFF151B23) : Colors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: _themeMode,
+      builder: (context, mode, _) {
+        _isDark = mode == ThemeMode.dark;
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'HSM CUE AI',
+          theme: _theme(Brightness.light),
+          darkTheme: _theme(Brightness.dark),
+          themeMode: mode,
+          home: const HomeScreen(),
+        );
+      },
     );
   }
 }
@@ -94,6 +111,24 @@ class _Appt {
   final String note;
 }
 
+class _Fact {
+  _Fact({required this.id, required this.text});
+  final String id;
+  final String text;
+}
+
+class _Goal {
+  _Goal({required this.id, required this.title, required this.category, required this.target,
+      required this.progress, required this.done, required this.entries});
+  final String id;
+  final String title;
+  final String category;
+  final String target;
+  final int progress;
+  final bool done;
+  final List<Map<String, dynamic>> entries;
+}
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -102,7 +137,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _tab = 0; // 0 chat, 1 agents, 2 tasks, 3 appointments, 4 tools, 5 profile
+  int _tab = 0; // 0 chat, 1 feed, 2 ideas, 3 goals, 4 memory, 5 agents, 6 tasks, 7 appts, 8 tools, 9 profile
   String _deviceId = '';
   final _controller = TextEditingController();
   final _scroll = ScrollController();
@@ -116,6 +151,13 @@ class _HomeScreenState extends State<HomeScreen> {
   List<_Agent> _agents = [];
   List<_Task> _tasks = [];
   List<_Appt> _appts = [];
+  List<_Fact> _facts = [];
+  List<_Goal> _goals = [];
+  List<Map<String, String>> _feedCards = [];
+  List<Map<String, String>> _ideas = [];
+  String _lang = 'ar';
+  bool _loadingFeed = false;
+  bool _loadingIdeas = false;
   bool _loadingLists = false;
   final SpeechToText _speech = SpeechToText();
   final FlutterTts _tts = FlutterTts();
@@ -134,6 +176,9 @@ class _HomeScreenState extends State<HomeScreen> {
       id = 'dev-${DateTime.now().millisecondsSinceEpoch}-${Random().nextInt(999999)}';
       await prefs.setString('hsm_device_id', id);
     }
+    _lang = prefs.getString('hsm_lang') ?? 'ar';
+    _providerId = prefs.getString('hsm_provider');
+    if (prefs.getBool('hsm_dark') == false) _themeMode.value = ThemeMode.light;
     final saved = prefs.getStringList('hsm_cue_chat_v2') ?? [];
     if (!mounted) return;
     setState(() {
@@ -145,7 +190,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     _loadProviders();
     _refreshLists();
-    _tts.setLanguage('ar');
+    _tts.setLanguage(_lang == 'ar' ? 'ar' : 'en-US');
     _tts.setSpeechRate(0.5);
   }
 
@@ -186,6 +231,8 @@ class _HomeScreenState extends State<HomeScreen> {
         http.get(_uri('/v1/agents?device_id=$_deviceId')).timeout(const Duration(seconds: 30)),
         http.get(_uri('/v1/tasks?device_id=$_deviceId')).timeout(const Duration(seconds: 30)),
         http.get(_uri('/v1/appointments?device_id=$_deviceId')).timeout(const Duration(seconds: 30)),
+        http.get(_uri('/v1/memory?device_id=$_deviceId')).timeout(const Duration(seconds: 30)),
+        http.get(_uri('/v1/goals?device_id=$_deviceId')).timeout(const Duration(seconds: 30)),
       ]);
       if (!mounted) return;
       setState(() {
@@ -210,6 +257,26 @@ class _HomeScreenState extends State<HomeScreen> {
           final d = jsonDecode(results[2].body) as Map<String, dynamic>;
           _appts = ((d['appointments'] as List?) ?? []).whereType<Map<String, dynamic>>().map(
                 (e) => _Appt(id: e['id']?.toString() ?? '', title: e['title']?.toString() ?? '', startsAt: e['starts_at']?.toString() ?? '', note: e['note']?.toString() ?? ''),
+              ).toList();
+        }
+        if (results.length > 3 && results[3].statusCode == 200) {
+          final d = jsonDecode(results[3].body) as Map<String, dynamic>;
+          _facts = ((d['facts'] as List?) ?? []).whereType<Map<String, dynamic>>().map(
+                (e) => _Fact(id: e['id']?.toString() ?? '', text: e['text']?.toString() ?? ''),
+              ).toList();
+        }
+        if (results.length > 4 && results[4].statusCode == 200) {
+          final d = jsonDecode(results[4].body) as Map<String, dynamic>;
+          _goals = ((d['goals'] as List?) ?? []).whereType<Map<String, dynamic>>().map(
+                (e) => _Goal(
+                  id: e['id']?.toString() ?? '',
+                  title: e['title']?.toString() ?? '',
+                  category: e['category']?.toString() ?? 'عام',
+                  target: e['target']?.toString() ?? '',
+                  progress: (e['progress'] as num?)?.toInt() ?? 0,
+                  done: e['done'] == true,
+                  entries: ((e['entries'] as List?) ?? []).whereType<Map<String, dynamic>>().toList(),
+                ),
               ).toList();
         }
       });
@@ -250,7 +317,7 @@ class _HomeScreenState extends State<HomeScreen> {
               headers: {'Content-Type': 'application/json'},
               body: jsonEncode({
                 'message': value,
-                'language': 'ar',
+                'language': _lang,
                 'device_id': _deviceId,
                 if (_providerId != null) 'provider_id': _providerId,
                 if (_agentId != null) 'agent_id': _agentId,
@@ -333,7 +400,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [_chatPage(), _agentsPage(), _tasksPage(), _apptsPage(), _toolsPage(), _profilePage()];
+    final pages = [_chatPage(), _feedPage(), _ideasPage(), _goalsPage(), _memoryPage(), _agentsPage(), _tasksPage(), _apptsPage(), _toolsPage(), _profilePage()];
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -358,7 +425,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                         overflow: TextOverflow.ellipsis),
                     if (_tab == 0)
-                      const Text('مساعدك الشخصي الذكي', style: TextStyle(fontSize: 11, color: _muted)),
+                      Text('مساعدك الشخصي الذكي', style: TextStyle(fontSize: 11, color: _muted)),
                   ],
                 ),
               ),
@@ -367,8 +434,8 @@ class _HomeScreenState extends State<HomeScreen> {
           actions: [
             if (_tab == 0)
               IconButton(tooltip: 'محادثة جديدة', onPressed: _newChat, icon: const Icon(Icons.edit_square)),
-            if (_tab >= 1 && _tab <= 3)
-              IconButton(tooltip: 'تحديث', onPressed: _refreshLists, icon: const Icon(Icons.refresh)),
+            if (_tab >= 1 && _tab <= 7)
+              IconButton(tooltip: 'تحديث', onPressed: _tab == 1 ? _loadFeed : _tab == 2 ? _loadIdeas : _refreshLists, icon: const Icon(Icons.refresh)),
           ],
         ),
         drawer: _drawer(),
@@ -377,28 +444,32 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  static const _titles = ['المحادثة', 'الوكلاء الذكيون', 'مهامك', 'مواعيدك', 'مركز الأدوات', 'حسابي'];
+  static const _titles = ['المحادثة', 'الموجز', 'الأفكار', 'أهدافي', 'ذاكرتي', 'الوكلاء الذكيون', 'مهامك', 'مواعيدك', 'مركز الأدوات', 'حسابي'];
 
   Widget _drawer() {
     final items = <(IconData, String, int)>[
       (Icons.chat_bubble_outline, 'المحادثة', 0),
-      (Icons.smart_toy_outlined, 'الوكلاء الذكيون', 1),
-      (Icons.check_circle_outline, 'مهامك', 2),
-      (Icons.calendar_month_outlined, 'مواعيدك', 3),
-      (Icons.grid_view_outlined, 'مركز الأدوات', 4),
-      (Icons.person_outline, 'حسابي', 5),
+      (Icons.newspaper_outlined, 'الموجز', 1),
+      (Icons.lightbulb_outline, 'الأفكار', 2),
+      (Icons.flag_outlined, 'أهدافي', 3),
+      (Icons.psychology_outlined, 'ذاكرتي', 4),
+      (Icons.smart_toy_outlined, 'الوكلاء الذكيون', 5),
+      (Icons.check_circle_outline, 'مهامك', 6),
+      (Icons.calendar_month_outlined, 'مواعيدك', 7),
+      (Icons.grid_view_outlined, 'مركز الأدوات', 8),
+      (Icons.person_outline, 'حسابي', 9),
     ];
     return Drawer(
       child: SafeArea(
-        child: Column(
+        child: ListView(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 20, 20, 6),
               child: Text('HSM CUE AI', style: TextStyle(color: _accent, fontSize: 20, fontWeight: FontWeight.w900)),
             ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 16),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
               child: Text('مساعدك الشخصي الذكي', style: TextStyle(color: _muted, fontSize: 12)),
             ),
             Padding(
@@ -418,7 +489,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   leading: Icon(item.$1, color: _tab == item.$3 ? _accent : _muted),
                   title: Text(item.$2,
                       style: TextStyle(
-                          color: _tab == item.$3 ? Colors.white : _muted,
+                          color: _tab == item.$3 ? _ink : _muted,
                           fontWeight: _tab == item.$3 ? FontWeight.bold : FontWeight.normal)),
                   selected: _tab == item.$3,
                   selectedTileColor: _surface2,
@@ -426,12 +497,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   onTap: () {
                     Navigator.pop(context);
                     setState(() => _tab = item.$3);
-                    if (item.$3 >= 1 && item.$3 <= 3) _refreshLists();
+                    if (item.$3 == 1) _loadFeed();
+                    if (item.$3 == 2) _loadIdeas();
+                    if (item.$3 >= 3 && item.$3 <= 7) _refreshLists();
                   },
                 )),
-            const Spacer(),
-            const Padding(
-              padding: EdgeInsets.all(20),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.all(20),
               child: Text('HSM TECHNOLOGY', style: TextStyle(color: _muted, fontSize: 11)),
             ),
           ],
@@ -482,14 +555,14 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 18),
         const Center(child: Text('أهلاً بيك 👋', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900))),
         const SizedBox(height: 6),
-        const Center(child: Text('كيف أقدر أساعدك اليوم؟', style: TextStyle(color: _muted, fontSize: 15))),
+        Center(child: Text('كيف أقدر أساعدك اليوم؟', style: TextStyle(color: _muted, fontSize: 15))),
         const SizedBox(height: 28),
         ...suggestions.map((s) => Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: OutlinedButton(
                 style: OutlinedButton.styleFrom(
                   alignment: AlignmentDirectional.centerStart,
-                  foregroundColor: Colors.white,
+                  foregroundColor: _ink,
                   side: const BorderSide(color: Color(0xFF26303C)),
                   backgroundColor: _surface,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
@@ -532,7 +605,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: const Icon(Icons.auto_awesome, color: _accent, size: 14),
               ),
               const SizedBox(width: 8),
-              Text(_agentName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _muted)),
+              Text(_agentName, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _muted)),
             ],
           ),
           const SizedBox(height: 7),
@@ -547,13 +620,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   await Clipboard.setData(ClipboardData(text: msg.text));
                   _snack('اتنسخ الرد.');
                 },
-                icon: const Icon(Icons.copy_rounded, size: 16, color: _muted),
+                icon: Icon(Icons.copy_rounded, size: 16, color: _muted),
               ),
               IconButton(
                 tooltip: 'اسمع الرد',
                 visualDensity: VisualDensity.compact,
                 onPressed: () => _speak(msg.text),
-                icon: const Icon(Icons.volume_up_outlined, size: 18, color: _muted),
+                icon: Icon(Icons.volume_up_outlined, size: 18, color: _muted),
               ),
             ],
           ),
@@ -609,13 +682,418 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // ---------- feed ----------
+  Future<void> _loadFeed() async {
+    if (_deviceId.isEmpty) return;
+    setState(() => _loadingFeed = true);
+    try {
+      final r = await http.get(_uri('/v1/feed?device_id=$_deviceId')).timeout(const Duration(seconds: 30));
+      if (r.statusCode == 200 && mounted) {
+        final d = jsonDecode(r.body) as Map<String, dynamic>;
+        setState(() {
+          _feedCards = ((d['cards'] as List?) ?? []).whereType<Map<String, dynamic>>().map(
+                (e) => <String, String>{
+                  'icon': e['icon']?.toString() ?? '',
+                  'title': e['title']?.toString() ?? '',
+                  'body': e['body']?.toString() ?? '',
+                }).toList();
+        });
+      }
+    } catch (_) {
+      _snack('تعذر تحميل الموجز.');
+    } finally {
+      if (mounted) setState(() => _loadingFeed = false);
+    }
+  }
+
+  IconData _feedIcon(String icon) => switch (icon) {
+        'calendar' => Icons.calendar_month_outlined,
+        'tasks' => Icons.check_circle_outline,
+        'done' => Icons.celebration_outlined,
+        'goals' => Icons.flag_outlined,
+        'tip' => Icons.lightbulb_outline,
+        _ => Icons.auto_awesome,
+      };
+
+  Widget _feedPage() {
+    if (_loadingFeed && _feedCards.isEmpty) {
+      return const Center(child: CircularProgressIndicator(color: _accent));
+    }
+    return RefreshIndicator(
+      onRefresh: _loadFeed,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('موجز يومك من مهامك ومواعيدك وأهدافك الحقيقية.', style: TextStyle(color: _muted)),
+          const SizedBox(height: 14),
+          if (_feedCards.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 30),
+              child: Center(child: OutlinedButton.icon(
+                onPressed: _loadFeed,
+                icon: const Icon(Icons.refresh),
+                label: const Text('حمّل الموجز'),
+              )),
+            ),
+          ..._feedCards.map((card) => Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Icon(_feedIcon(card['icon'] ?? ''), color: _accent, size: 20),
+                        const SizedBox(width: 8),
+                        Text(card['title'] ?? '', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                      ]),
+                      const SizedBox(height: 8),
+                      Text(card['body'] ?? '', style: TextStyle(color: _muted, height: 1.6)),
+                    ],
+                  ),
+                ),
+              )),
+        ],
+      ),
+    );
+  }
+
+  // ---------- ideas ----------
+  Future<void> _loadIdeas() async {
+    if (_deviceId.isEmpty) return;
+    setState(() => _loadingIdeas = true);
+    try {
+      final r = await http
+          .get(_uri('/v1/ideas?device_id=$_deviceId&language=$_lang'))
+          .timeout(const Duration(seconds: 60));
+      if (r.statusCode == 200 && mounted) {
+        final d = jsonDecode(r.body) as Map<String, dynamic>;
+        setState(() {
+          _ideas = ((d['ideas'] as List?) ?? []).whereType<Map<String, dynamic>>().map(
+                (e) => <String, String>{
+                  'title': e['title']?.toString() ?? '',
+                  'prompt': e['prompt']?.toString() ?? '',
+                }).toList();
+        });
+      }
+    } catch (_) {
+      _snack('تعذر تحميل الأفكار.');
+    } finally {
+      if (mounted) setState(() => _loadingIdeas = false);
+    }
+  }
+
+  Widget _ideasPage() {
+    if (_loadingIdeas && _ideas.isEmpty) {
+      return const Center(child: CircularProgressIndicator(color: _accent));
+    }
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text('أفكار جاهزة حسب أهدافك وذاكرتك. اضغط أي فكرة وتبدأ المحادثة.', style: TextStyle(color: _muted)),
+        const SizedBox(height: 14),
+        if (_ideas.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 30),
+            child: Center(child: OutlinedButton.icon(
+              onPressed: _loadIdeas,
+              icon: const Icon(Icons.lightbulb_outline),
+              label: const Text('جيب أفكار'),
+            )),
+          ),
+        ..._ideas.map((idea) => Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: const Icon(Icons.lightbulb_outline, color: _accent),
+                title: Text(idea['title'] ?? '', style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Text(idea['prompt'] ?? '', style: TextStyle(color: _muted, height: 1.4)),
+                trailing: Icon(Icons.chevron_left, color: _muted),
+                onTap: () {
+                  setState(() => _tab = 0);
+                  _send(idea['prompt']);
+                },
+              ),
+            )),
+        OutlinedButton.icon(onPressed: _loadIdeas, icon: const Icon(Icons.refresh), label: const Text('أفكار جديدة')),
+      ],
+    );
+  }
+
+  // ---------- goals ----------
+  Widget _goalsPage() {
+    if (_loadingLists && _goals.isEmpty) {
+      return const Center(child: CircularProgressIndicator(color: _accent));
+    }
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text('أهدافك وتقدمك، محفوظة في الخادم.', style: TextStyle(color: _muted)),
+        const SizedBox(height: 14),
+        if (_goals.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 30),
+            child: Center(child: Text('ما عندك أهداف لسة. ضيف أول هدف 👇', style: TextStyle(color: _muted))),
+          ),
+        ..._goals.map((goal) => Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Icon(goal.done ? Icons.celebration_outlined : Icons.flag_outlined, color: _accent),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(goal.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+                      IconButton(
+                        tooltip: 'حذف',
+                        icon: Icon(Icons.delete_outline, color: _muted),
+                        onPressed: () => _deleteGoal(goal),
+                      ),
+                    ]),
+                    Text('${goal.category}${goal.target.isEmpty ? '' : ' • ${goal.target}'}',
+                        style: TextStyle(color: _muted, fontSize: 12)),
+                    const SizedBox(height: 10),
+                    LinearProgressIndicator(
+                      value: goal.progress / 100,
+                      backgroundColor: _surface2,
+                      color: _accent,
+                      minHeight: 8,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(goal.done ? 'اكتمل ✅' : 'التقدم ${goal.progress}%',
+                        style: TextStyle(color: _muted, fontSize: 12)),
+                    if (goal.entries.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      ...goal.entries.take(3).map((e) => Text(
+                            '• ${e['note'] ?? ''} (${e['progress'] ?? goal.progress}%)',
+                            style: TextStyle(color: _muted, fontSize: 12, height: 1.5),
+                          )),
+                    ],
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () => _addGoalEntry(goal),
+                      icon: const Icon(Icons.add, size: 16),
+                      label: const Text('سجّل تقدم'),
+                    ),
+                  ],
+                ),
+              ),
+            )),
+        OutlinedButton.icon(onPressed: _addGoal, icon: const Icon(Icons.add), label: const Text('هدف جديد')),
+      ],
+    );
+  }
+
+  void _addGoal() {
+    final titleC = TextEditingController();
+    final targetC = TextEditingController();
+    var category = 'عام';
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: const Text('هدف جديد'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: titleC, autofocus: true,
+                  decoration: const InputDecoration(labelText: 'الهدف شنو؟')),
+              const SizedBox(height: 10),
+              TextField(controller: targetC,
+                  decoration: const InputDecoration(labelText: 'الهدف النهائي (اختياري)')),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                value: category,
+                decoration: const InputDecoration(labelText: 'التصنيف'),
+                items: ['عام', 'مال', 'عمل', 'صحة', 'تعلم', 'علاقات']
+                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                    .toList(),
+                onChanged: (v) => setLocal(() => category = v ?? 'عام'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: () async {
+                final title = titleC.text.trim();
+                if (title.isEmpty) return;
+                Navigator.pop(dialogContext);
+                try {
+                  final r = await http.post(_uri('/v1/goals'),
+                      headers: {'Content-Type': 'application/json'},
+                      body: jsonEncode({
+                        'device_id': _deviceId,
+                        'title': title,
+                        'category': category,
+                        'target': targetC.text.trim(),
+                      })).timeout(const Duration(seconds: 30));
+                  _snack(r.statusCode == 200 ? 'اتحفظ الهدف 🎯' : 'تعذر حفظ الهدف.');
+                  _refreshLists();
+                } catch (_) {
+                  _snack('تعذر الاتصال بالخادم.');
+                }
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    ).then((_) {
+      titleC.dispose();
+      targetC.dispose();
+    });
+  }
+
+  void _addGoalEntry(_Goal goal) {
+    final noteC = TextEditingController();
+    var progress = goal.progress.toDouble();
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setLocal) => AlertDialog(
+          title: Text('تقدم: ${goal.title}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: noteC, autofocus: true,
+                  decoration: const InputDecoration(labelText: 'عملت شنو؟')),
+              const SizedBox(height: 14),
+              Text('التقدم: ${progress.round()}%'),
+              Slider(
+                value: progress,
+                min: 0,
+                max: 100,
+                divisions: 20,
+                activeColor: _accent,
+                onChanged: (v) => setLocal(() => progress = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+            FilledButton(
+              onPressed: () async {
+                final note = noteC.text.trim();
+                if (note.isEmpty) return;
+                Navigator.pop(dialogContext);
+                try {
+                  final r = await http.post(_uri('/v1/goals/${goal.id}/entries'),
+                      headers: {'Content-Type': 'application/json'},
+                      body: jsonEncode({
+                        'device_id': _deviceId,
+                        'note': note,
+                        'progress': progress.round(),
+                      })).timeout(const Duration(seconds: 30));
+                  _snack(r.statusCode == 200 ? 'اتسجل التقدم ✅' : 'تعذر الحفظ.');
+                  _refreshLists();
+                } catch (_) {
+                  _snack('تعذر الاتصال بالخادم.');
+                }
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    ).then((_) => noteC.dispose());
+  }
+
+  Future<void> _deleteGoal(_Goal goal) async {
+    try {
+      final r = await http.delete(_uri('/v1/goals/${goal.id}?device_id=$_deviceId'))
+          .timeout(const Duration(seconds: 30));
+      if (r.statusCode == 200) _refreshLists();
+    } catch (_) {
+      _snack('تعذر الاتصال بالخادم.');
+    }
+  }
+
+  // ---------- memory ----------
+  Widget _memoryPage() {
+    if (_loadingLists && _facts.isEmpty) {
+      return const Center(child: CircularProgressIndicator(color: _accent));
+    }
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text('حقائق محفوظة عنك، المساعد بيستعملها في المحادثة. قول ليهو «تذكر أن...» أو ضيفها هنا.',
+            style: TextStyle(color: _muted, height: 1.5)),
+        const SizedBox(height: 14),
+        if (_facts.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 30),
+            child: Center(child: Text('الذاكرة فاضية لسة.', style: TextStyle(color: _muted))),
+          ),
+        ..._facts.map((fact) => Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                leading: const Icon(Icons.psychology_outlined, color: _accent),
+                title: Text(fact.text, style: const TextStyle(height: 1.5)),
+                trailing: IconButton(
+                  tooltip: 'حذف',
+                  icon: Icon(Icons.delete_outline, color: _muted),
+                  onPressed: () => _deleteFact(fact),
+                ),
+              ),
+            )),
+        OutlinedButton.icon(onPressed: _addFact, icon: const Icon(Icons.add), label: const Text('أضف حقيقة')),
+      ],
+    );
+  }
+
+  void _addFact() {
+    final textC = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('حقيقة جديدة'),
+        content: TextField(controller: textC, autofocus: true, minLines: 1, maxLines: 3,
+            decoration: const InputDecoration(labelText: 'مثلاً: مشروعي اسمه HSM')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () async {
+              final text = textC.text.trim();
+              if (text.isEmpty) return;
+              Navigator.pop(dialogContext);
+              try {
+                final r = await http.post(_uri('/v1/memory'),
+                    headers: {'Content-Type': 'application/json'},
+                    body: jsonEncode({'device_id': _deviceId, 'text': text}))
+                    .timeout(const Duration(seconds: 30));
+                _snack(r.statusCode == 200 ? 'اتحفظت في الذاكرة ✅' : 'تعذر الحفظ.');
+                _refreshLists();
+              } catch (_) {
+                _snack('تعذر الاتصال بالخادم.');
+              }
+            },
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    ).then((_) => textC.dispose());
+  }
+
+  Future<void> _deleteFact(_Fact fact) async {
+    try {
+      final r = await http.delete(_uri('/v1/memory/${fact.id}?device_id=$_deviceId'))
+          .timeout(const Duration(seconds: 30));
+      if (r.statusCode == 200) _refreshLists();
+    } catch (_) {
+      _snack('تعذر الاتصال بالخادم.');
+    }
+  }
+
   // ---------- agents ----------
   Widget _agentsPage() {
     if (_loadingLists && _agents.isEmpty) return const Center(child: CircularProgressIndicator(color: _accent));
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('اختار وكيل واتونس معاهو، أو اعمل وكيلك الخاص.', style: TextStyle(color: _muted)),
+        Text('اختار وكيل واتونس معاهو، أو اعمل وكيلك الخاص.', style: TextStyle(color: _muted)),
         const SizedBox(height: 14),
         ..._agents.map((agent) => Card(
               margin: const EdgeInsets.only(bottom: 10),
@@ -625,14 +1103,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: const Icon(Icons.smart_toy_outlined, color: _accent),
                 ),
                 title: Text(agent.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Text(agent.description, style: const TextStyle(color: _muted, height: 1.4)),
+                subtitle: Text(agent.description, style: TextStyle(color: _muted, height: 1.4)),
                 trailing: agent.custom
                     ? IconButton(
                         tooltip: 'حذف',
-                        icon: const Icon(Icons.delete_outline, color: _muted),
+                        icon: Icon(Icons.delete_outline, color: _muted),
                         onPressed: () => _deleteAgent(agent),
                       )
-                    : const Icon(Icons.chevron_left, color: _muted),
+                    : Icon(Icons.chevron_left, color: _muted),
                 onTap: () {
                   setState(() {
                     _agentId = agent.id == 'personal' ? null : agent.id;
@@ -718,7 +1196,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('مهامك محفوظة في الخادم ومرتبطة بجهازك.', style: TextStyle(color: _muted)),
+        Text('مهامك محفوظة في الخادم ومرتبطة بجهازك.', style: TextStyle(color: _muted)),
         const SizedBox(height: 14),
         if (_tasks.isEmpty)
           const Padding(padding: EdgeInsets.symmetric(vertical: 30),
@@ -732,10 +1210,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 controlAffinity: ListTileControlAffinity.leading,
                 title: Text(task.title,
                     style: TextStyle(decoration: task.done ? TextDecoration.lineThrough : null,
-                        color: task.done ? _muted : Colors.white)),
+                        color: task.done ? _muted : _ink)),
                 secondary: IconButton(
                   tooltip: 'حذف',
-                  icon: const Icon(Icons.delete_outline, color: _muted),
+                  icon: Icon(Icons.delete_outline, color: _muted),
                   onPressed: () => _deleteTask(task),
                 ),
                 onChanged: (value) => _toggleTask(task, value ?? false),
@@ -805,7 +1283,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('مواعيدك محفوظة في الخادم. التذكير بالإشعارات جاي في مرحلة جاية.', style: TextStyle(color: _muted)),
+        Text('مواعيدك محفوظة في الخادم، والجاية منها بتظهر في الموجز. إشعارات التلفون لسة ما اتوصلت.', style: TextStyle(color: _muted)),
         const SizedBox(height: 14),
         if (_appts.isEmpty)
           const Padding(padding: EdgeInsets.symmetric(vertical: 30),
@@ -819,10 +1297,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 title: Text(appt.title, style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Text('${_fmtDate(appt.startsAt)}${appt.note.isEmpty ? '' : '\n${appt.note}'}',
-                    style: const TextStyle(color: _muted, height: 1.4)),
+                    style: TextStyle(color: _muted, height: 1.4)),
                 trailing: IconButton(
                   tooltip: 'حذف',
-                  icon: const Icon(Icons.delete_outline, color: _muted),
+                  icon: Icon(Icons.delete_outline, color: _muted),
                   onPressed: () => _deleteAppt(appt),
                 ),
               ),
@@ -934,9 +1412,13 @@ class _HomeScreenState extends State<HomeScreen> {
   // ---------- tools & profile ----------
   Widget _toolsPage() {
     final tools = <(IconData, String, String, VoidCallback)>[
-      (Icons.smart_toy_outlined, 'الوكلاء الذكيون', 'مساعد شخصي، مدير بريد، منسق مواعيد', () => setState(() => _tab = 1)),
-      (Icons.check_circle_outline, 'المهام', 'نظّم يومك وتابع إنجازك', () => setState(() => _tab = 2)),
-      (Icons.calendar_month_outlined, 'المواعيد', 'مواعيدك وتذكيراتك', () => setState(() => _tab = 3)),
+      (Icons.newspaper_outlined, 'الموجز', 'موجز يومك من مهامك ومواعيدك وأهدافك', () { setState(() => _tab = 1); _loadFeed(); }),
+      (Icons.lightbulb_outline, 'الأفكار', 'أفكار جاهزة حسب أهدافك وذاكرتك', () { setState(() => _tab = 2); _loadIdeas(); }),
+      (Icons.flag_outlined, 'أهدافي', 'أهدافك وتقدمك', () { setState(() => _tab = 3); _refreshLists(); }),
+      (Icons.psychology_outlined, 'ذاكرتي', 'حقائق محفوظة عنك', () { setState(() => _tab = 4); _refreshLists(); }),
+      (Icons.smart_toy_outlined, 'الوكلاء الذكيون', 'مساعد شخصي، مدير بريد، منسق مواعيد', () => setState(() => _tab = 5)),
+      (Icons.check_circle_outline, 'المهام', 'نظّم يومك وتابع إنجازك', () => setState(() => _tab = 6)),
+      (Icons.calendar_month_outlined, 'المواعيد', 'مواعيدك وتذكيراتك', () => setState(() => _tab = 7)),
       (Icons.mic_none, 'المساعد الصوتي', 'اتكلم من زر المايك في المحادثة واسمع الرد', () => setState(() => _tab = 0)),
       (Icons.hub_outlined, 'مكتبة مواقع الذكاء الاصطناعي', 'أدوات محادثة وصور وفيديو وبرمجة', () {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const _AiDirectoryScreen()));
@@ -950,8 +1432,8 @@ class _HomeScreenState extends State<HomeScreen> {
               child: ListTile(
                 leading: Icon(tool.$1, color: _accent),
                 title: Text(tool.$2, style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text(tool.$3, style: const TextStyle(color: _muted)),
-                trailing: const Icon(Icons.chevron_left, color: _muted),
+                subtitle: Text(tool.$3, style: TextStyle(color: _muted)),
+                trailing: Icon(Icons.chevron_left, color: _muted),
                 onTap: tool.$4,
               ),
             )),
@@ -966,11 +1448,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        const CircleAvatar(radius: 36, backgroundColor: _surface2,
-            child: Icon(Icons.person, size: 38, color: _accent)),
+        CircleAvatar(radius: 36, backgroundColor: _surface2,
+            child: const Icon(Icons.person, size: 38, color: _accent)),
         const SizedBox(height: 12),
         const Center(child: Text('حساب HSM', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
-        const Center(child: Text('الإعدادات والخصوصية', style: TextStyle(color: _muted))),
+        Center(child: Text('الإعدادات والخصوصية', style: TextStyle(color: _muted))),
         const SizedBox(height: 22),
         if (_providers.isNotEmpty)
           Card(
@@ -978,7 +1460,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: DropdownButtonFormField<String>(
-                value: _providerId,
+                value: _providers.any((p) => p['id'] == _providerId) ? _providerId : null,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'مزود الذكاء الاصطناعي', filled: false, border: InputBorder.none),
                 items: _providers.map((p) => DropdownMenuItem<String>(
@@ -986,16 +1468,103 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Text((p['model'] ?? '').isEmpty ? (p['label'] ?? '') : '${p['label']} — ${p['model']}',
                           overflow: TextOverflow.ellipsis),
                     )).toList(),
-                onChanged: (value) => setState(() => _providerId = value),
+                onChanged: (value) async {
+                  setState(() => _providerId = value);
+                  final prefs = await SharedPreferences.getInstance();
+                  if (value != null) await prefs.setString('hsm_provider', value);
+                },
               ),
             ),
           ),
-        _settingTile(Icons.language, 'اللغة', 'العربية (سوداني)'),
-        _settingTile(Icons.palette_outlined, 'المظهر', 'داكن'),
+        Card(
+          margin: const EdgeInsets.only(bottom: 10),
+          child: ListTile(
+            leading: const Icon(Icons.language, color: _accent),
+            title: const Text('لغة الرد'),
+            subtitle: Text(_lang == 'ar' ? 'العربية (سوداني)' : 'English', style: TextStyle(color: _muted)),
+            trailing: SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'ar', label: Text('عربي')),
+                ButtonSegment(value: 'en', label: Text('EN')),
+              ],
+              selected: {_lang},
+              onSelectionChanged: (selection) async {
+                setState(() => _lang = selection.first);
+                final prefs = await SharedPreferences.getInstance();
+                await prefs.setString('hsm_lang', _lang);
+                _tts.setLanguage(_lang == 'ar' ? 'ar' : 'en-US');
+              },
+            ),
+          ),
+        ),
+        Card(
+          margin: const EdgeInsets.only(bottom: 10),
+          child: SwitchListTile(
+            secondary: const Icon(Icons.dark_mode_outlined, color: _accent),
+            title: const Text('المظهر الداكن'),
+            subtitle: Text(_themeMode.value == ThemeMode.dark ? 'داكن' : 'فاتح', style: TextStyle(color: _muted)),
+            value: _themeMode.value == ThemeMode.dark,
+            activeThumbColor: _accent,
+            onChanged: (dark) async {
+              _themeMode.value = dark ? ThemeMode.dark : ThemeMode.light;
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setBool('hsm_dark', dark);
+              if (mounted) setState(() {});
+            },
+          ),
+        ),
+        _settingTile(Icons.psychology_outlined, 'ذاكرتي', '${_facts.length} حقيقة محفوظة',
+            onTap: () { setState(() => _tab = 4); _refreshLists(); }),
+        _settingTile(Icons.flag_outlined, 'أهدافي', '${_goals.where((g) => !g.done).length} هدف شغال',
+            onTap: () { setState(() => _tab = 3); _refreshLists(); }),
         _settingTile(Icons.delete_sweep_outlined, 'مسح المحادثة', 'يمسح محادثة الجهاز دا بس', onTap: _newChat),
-        _settingTile(Icons.info_outline, 'حول التطبيق', 'HSM CUE AI — واجهة محادثة جديدة'),
+        _settingTile(Icons.delete_forever_outlined, 'مسح كل بياناتي', 'ذاكرة وأهداف ومهام ومواعيد ووكلاء من الخادم',
+            onTap: _deleteAllData),
+        _settingTile(Icons.info_outline, 'حول التطبيق', 'HSM CUE AI — ذاكرة وأهداف وموجز وأفكار ووكلاء'),
+        const SizedBox(height: 8),
+        Text('بياناتك مرتبطة بجهازك دا بس، وما في حساب أو كلمة سر. الصور والملفات وإشعارات التلفون لسة ما اتوصلت.',
+            style: TextStyle(color: _muted, fontSize: 12, height: 1.5)),
       ],
     );
+  }
+
+  Future<void> _deleteAllData() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('مسح كل بياناتي؟'),
+        content: const Text('حيتمسح من الخادم: الذاكرة والأهداف والمهام والمواعيد والوكلاء المخصصين وسجل المحادثة. ما بيترجع.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('امسح الكل'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final r = await http.delete(_uri('/v1/data?device_id=$_deviceId'))
+          .timeout(const Duration(seconds: 30));
+      if (r.statusCode == 200) {
+        _newChat();
+        setState(() {
+          _facts = [];
+          _goals = [];
+          _tasks = [];
+          _appts = [];
+          _feedCards = [];
+        });
+        _snack('اتمسحت كل بياناتك من الخادم.');
+        _refreshLists();
+      } else {
+        _snack('تعذر المسح.');
+      }
+    } catch (_) {
+      _snack('تعذر الاتصال بالخادم.');
+    }
   }
 
   Widget _settingTile(IconData icon, String title, String subtitle, {VoidCallback? onTap}) {
@@ -1004,8 +1573,8 @@ class _HomeScreenState extends State<HomeScreen> {
       child: ListTile(
         leading: Icon(icon, color: _accent),
         title: Text(title),
-        subtitle: Text(subtitle, style: const TextStyle(color: _muted)),
-        trailing: const Icon(Icons.chevron_left, color: _muted),
+        subtitle: Text(subtitle, style: TextStyle(color: _muted)),
+        trailing: Icon(Icons.chevron_left, color: _muted),
         onTap: onTap ?? () => _snack(subtitle),
       ),
     );
@@ -1055,7 +1624,7 @@ class _TypingBubbleState extends State<_TypingBubble> with SingleTickerProviderS
                 return Container(
                   width: 7 * scale, height: 7 * scale,
                   margin: const EdgeInsets.symmetric(horizontal: 2),
-                  decoration: const BoxDecoration(color: _muted, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: _muted, shape: BoxShape.circle),
                 );
               }),
             ),
@@ -1193,9 +1762,9 @@ class _AiDirectoryScreenState extends State<_AiDirectoryScreen> {
                             title: Text(service.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                             subtitle: Text(
                               '${service.category} • ${service.description}',
-                              style: const TextStyle(color: _muted, height: 1.5, fontSize: 11),
+                              style: TextStyle(color: _muted, height: 1.5, fontSize: 11),
                             ),
-                            trailing: const Icon(Icons.open_in_new, size: 18, color: _muted),
+                            trailing: Icon(Icons.open_in_new, size: 18, color: _muted),
                             onTap: () => _openService(service),
                           ),
                         );
