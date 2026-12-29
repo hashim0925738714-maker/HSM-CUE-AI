@@ -13,7 +13,6 @@ const String _apiBaseUrl = 'https://hsm-cue-ai-api-edpv.onrender.com';
 const Color _accent = Color(0xFF00E07A);
 bool _isDark = true;
 final ValueNotifier<ThemeMode> _themeMode = ValueNotifier(ThemeMode.dark);
-Color get _bg => _isDark ? const Color(0xFF0B0F14) : const Color(0xFFF4F7F5);
 Color get _surface => _isDark ? const Color(0xFF151B23) : Colors.white;
 Color get _surface2 => _isDark ? const Color(0xFF1C242F) : const Color(0xFFE7EEE9);
 Color get _muted => _isDark ? const Color(0xFF9AA7B4) : const Color(0xFF5B6B62);
